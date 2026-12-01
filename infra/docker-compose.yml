@@ -46,7 +46,10 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     restart: unless-stopped
-    command: ["start-dev"]
+    # Importa el realm "gms" (registro abierto, cliente gms-web con PKCE) si aún no existe.
+    command: ["start-dev", "--import-realm"]
+    volumes:
+      - ./keycloak/gms-realm.json:/opt/keycloak/data/import/gms-realm.json:ro
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
@@ -70,6 +73,10 @@ services:
       # Rol limitado con Row Level Security: el que usa la API
       APP_DATABASE_URL: postgresql://gms_app:${APP_DB_PASSWORD}@postgres:5432/gms
       GMS_APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      # Inicio de sesión con Keycloak
+      OIDC_ISSUER: http://localhost:8090/auth/realms/gms
+      OIDC_JWKS_URL: http://keycloak:8080/auth/realms/gms/protocol/openid-connect/certs
+      OIDC_AUDIENCE: gms-api
       REDIS_URL: redis://redis:6379/0
       STORAGE_URL: http://storage:9000
     depends_on:

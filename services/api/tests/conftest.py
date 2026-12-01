@@ -1,8 +1,12 @@
 import asyncio
 import os
+import time
+import uuid
 
 import asyncpg
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 # Base de datos de pruebas (en CI la crea el servicio postgres del workflow).
 os.environ.setdefault("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/gms_test")
@@ -12,6 +16,16 @@ os.environ.setdefault(
     f"postgresql://gms_app:{os.environ['GMS_APP_DB_PASSWORD']}@localhost:5432/gms_test",
 )
 os.environ.setdefault("GMS_ENV", "dev")
+os.environ.setdefault("OIDC_ISSUER", "http://keycloak.test/realms/gms")
+os.environ.setdefault("OIDC_AUDIENCE", "gms-api")
+
+# Par de claves que hace de «Keycloak» en los tests: firmamos tokens y la API los verifica.
+SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+import app.auth  # noqa: E402
+
+app.auth.signing_key_for = lambda token: SIGNING_KEY.public_key()
 
 OWNER_URL = os.environ["DATABASE_URL"]
 APP_URL = os.environ["APP_DATABASE_URL"]
@@ -47,8 +61,22 @@ def client(database):
         yield test_client
 
 
-def as_user(email: str) -> dict:
-    return {"X-Dev-User": email}
+def make_token(email: str, *, key=None, **overrides) -> str:
+    now = int(time.time())
+    claims = {
+        "iss": os.environ["OIDC_ISSUER"],
+        "aud": ["gms-api", "account"],
+        "sub": str(uuid.uuid5(uuid.NAMESPACE_DNS, email)),
+        "email": email,
+        "name": email.split("@")[0].title(),
+        "iat": now,
+        "exp": now + 900,
+    } | overrides
+    return jwt.encode(claims, key or SIGNING_KEY, algorithm="RS256")
+
+
+def as_user(email: str, **overrides) -> dict:
+    return {"Authorization": f"Bearer {make_token(email, **overrides)}"}
 
 
 def sql(url: str, query: str, *args, context: dict | None = None):

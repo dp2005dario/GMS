@@ -86,3 +86,10 @@ class ChainVerification(BaseModel):
     entries: int
     broken_at: int | None
     head: str | None = None
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    email: str
+    display_name: str

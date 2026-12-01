@@ -122,10 +122,11 @@ docs/adr/    decisiones de arquitectura
 
 ## Probar la API
 
-Abre http://localhost:8090/api/docs. En modo desarrollo te identificas con la cabecera `X-Dev-User: tu@email.com` (en la fase 1.2 se sustituye por inicio de sesión con Keycloak).
+Abre http://localhost:8090/api/docs, pulsa **Authorize** y crea una cuenta o inicia sesión. El registro es abierto y lo gestiona Keycloak (OpenID Connect con PKCE); la API verifica la firma, el emisor, la audiencia y la caducidad de cada token.
 
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
+| `GET` | `/v1/me` | Tu usuario |
 | `POST` | `/v1/studios` | Crea un estudio (quedas como propietario) |
 | `GET` | `/v1/studios` | Tus estudios |
 | `POST` | `/v1/studios/{id}/games` | Conecta un juego: crea sus entornos dev, qa y prod |

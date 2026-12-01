@@ -1,13 +1,18 @@
 """Identidad de quien hace la petición.
 
-Fase 1.1: en entorno `dev` se acepta la cabecera `X-Dev-User: email`.
-Fase 1.2 la sustituye por tokens de Keycloak (OIDC) sin cambiar nada más de la API.
+Los usuarios inician sesión en Keycloak (registro abierto) y llaman a la API con un token JWT.
+La API verifica la firma con las claves públicas de Keycloak, el emisor, la audiencia y la
+caducidad; después crea o actualiza su usuario local, enlazado por el `sub` del token.
 """
 
 from datetime import UTC, datetime
+from functools import lru_cache
 from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException, status
+import anyio
+import jwt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2AuthorizationCodeBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,19 +20,66 @@ from app.config import settings
 from app.db import get_session, set_context
 from app.models import Membership, User
 
+oauth2 = OAuth2AuthorizationCodeBearer(
+    authorizationUrl=f"{settings.oidc_issuer}/protocol/openid-connect/auth",
+    tokenUrl=f"{settings.oidc_issuer}/protocol/openid-connect/token",
+    scopes={"openid": "Identidad", "email": "Email", "profile": "Nombre"},
+    auto_error=False,
+)
+
+
+def unauthorized(detail: str) -> HTTPException:
+    return HTTPException(status.HTTP_401_UNAUTHORIZED, detail, headers={"WWW-Authenticate": "Bearer"})
+
+
+@lru_cache
+def _jwks_client() -> jwt.PyJWKClient:
+    return jwt.PyJWKClient(settings.oidc_jwks_url, cache_keys=True, lifespan=3600)
+
+
+def signing_key_for(token: str):
+    """Clave pública de Keycloak que firmó este token (se cachea una hora)."""
+    return _jwks_client().get_signing_key_from_jwt(token).key
+
+
+async def decode_token(token: str) -> dict:
+    key = await anyio.to_thread.run_sync(signing_key_for, token)
+    return jwt.decode(
+        token,
+        key,
+        algorithms=["RS256"],
+        audience=settings.oidc_audience,
+        issuer=settings.oidc_issuer,
+        leeway=30,
+        options={"require": ["exp", "iat", "iss", "aud", "sub"]},
+    )
+
 
 async def current_user(
+    token: str | None = Depends(oauth2),
     session: AsyncSession = Depends(get_session),
-    x_dev_user: str | None = Header(default=None),
 ) -> User:
-    if settings.env != "dev" or not x_dev_user or "@" not in x_dev_user:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inicia sesión para continuar")
-    email = x_dev_user.strip().lower()
-    user = await session.scalar(select(User).where(User.email == email))
+    if not token:
+        raise unauthorized("Inicia sesión para continuar")
+    try:
+        claims = await decode_token(token)
+    except (jwt.PyJWTError, jwt.PyJWKClientError):
+        raise unauthorized("Sesión no válida o caducada") from None
+
+    subject = claims["sub"]
+    email = (claims.get("email") or f"{subject}@usuarios.gms").lower()
+    name = (claims.get("name") or claims.get("preferred_username") or email.split("@")[0])[:80]
+
+    user = await session.scalar(select(User).where(User.external_id == subject))
     if user is None:
-        user = User(email=email, display_name=email.split("@")[0])
-        session.add(user)
-        await session.flush()
+        # Primer inicio de sesión: enlaza con una cuenta previa del mismo email o crea una nueva.
+        user = await session.scalar(select(User).where(User.email == email, User.external_id.is_(None)))
+        if user is None:
+            user = User(email=email, display_name=name)
+            session.add(user)
+        user.external_id = subject
+    user.email, user.display_name = email, name
+    await session.flush()
     await set_context(session, user_id=user.id)
     return user
 
