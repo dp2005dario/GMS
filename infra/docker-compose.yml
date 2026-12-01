@@ -91,6 +91,10 @@ services:
       redis:
         condition: service_healthy
 
+  web:
+    build: ../apps/web
+    restart: unless-stopped
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -101,6 +105,7 @@ services:
     depends_on:
       - api
       - keycloak
+      - web
 
   # Se activa con: docker compose --profile tunnel up -d
   cloudflared:

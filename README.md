@@ -83,7 +83,7 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | Fase | Estado |
 | --- | --- |
 | 0 · Cimientos | ✅ Hecha |
-| 1 · Núcleo: estudios, juegos, builds, crónica | 🟢 En curso |
+| 1 · Núcleo: estudios, juegos, builds, crónica, CLI, web | 🟢 En curso |
 | 2 · Demo viva: minijuego + LiveOps | ⚪ Pendiente |
 | 3 · QA y telemetría | ⚪ Pendiente |
 | 4 · Despliegues: canary y rollback | ⚪ Pendiente |
@@ -103,6 +103,7 @@ docker compose up -d --build
 
 | Servicio | URL |
 | --- | --- |
+| **Web de GMS** | http://localhost:8090 |
 | Estado de la API | http://localhost:8090/api/health |
 | Documentación de la API | http://localhost:8090/api/docs |
 | Keycloak | http://localhost:8090/auth |
