@@ -9,7 +9,13 @@ class Settings(BaseSettings):
     # Rol limitado de la aplicación: sujeto a Row Level Security y sin permiso para alterar la crónica.
     app_database_url: str = "postgresql://gms_app:gms_app@localhost:5432/gms"
     redis_url: str = "redis://localhost:6379/0"
+    # Almacenamiento S3: dirección interna (Docker) y la que ven quienes suben o descargan.
     storage_url: str = "http://localhost:9000"
+    storage_public_url: str = "http://localhost:9000"
+    storage_access_key: str = "gmsadmin"
+    storage_secret_key: str = "gmsadmin"
+    storage_bucket: str = "gms"
+    upload_url_ttl_s: int = 900
     check_timeout_s: float = 2.0
 
     # Keycloak (OpenID Connect)

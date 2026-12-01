@@ -131,6 +131,9 @@ Abre http://localhost:8090/api/docs, pulsa **Authorize** y crea una cuenta o ini
 | `GET` | `/v1/studios` | Tus estudios |
 | `POST` | `/v1/studios/{id}/games` | Conecta un juego: crea sus entornos dev, qa y prod |
 | `GET` | `/v1/studios/{id}/games` | Juegos del estudio |
+| `POST` | `/v1/studios/{id}/games/{id}/builds` | Registra una build y devuelve una URL firmada para subirla |
+| `POST` | `…/builds/{id}/complete` | Confirma la subida (comprueba el tamaño) |
+| `GET` | `…/builds` · `…/builds/{id}` | Historial de builds y enlace de descarga temporal |
 | `GET` | `/v1/studios/{id}/audit` | Crónica del estudio |
 | `GET` | `/v1/studios/{id}/audit/verify` | Comprueba que nadie ha alterado la crónica |
 

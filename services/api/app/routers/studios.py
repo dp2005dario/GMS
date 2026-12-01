@@ -23,7 +23,7 @@ async def create_studio(
     slug = body.slug or slugify(body.name)
     if len(slug) < 3:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "El nombre necesita al menos 3 letras o números"
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "El nombre necesita al menos 3 letras o números"
         )
     await set_context(session, user_id=user.id, studio_id=studio_id)
     studio = Studio(id=studio_id, name=body.name, slug=slug)

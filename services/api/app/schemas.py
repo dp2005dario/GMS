@@ -93,3 +93,42 @@ class UserOut(BaseModel):
     id: UUID
     email: str
     display_name: str
+
+
+class BuildCreate(BaseModel):
+    platform: Platform
+    size_bytes: int = Field(gt=0, le=8 * 1024**3, description="Tamaño exacto del archivo en bytes")
+    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$", description="Hash SHA-256 del archivo, en hexadecimal")
+    version: str | None = Field(default=None, max_length=40, examples=["0.4.2"])
+    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{7,40}$")
+    branch: str | None = Field(default=None, max_length=100, examples=["main"])
+
+    @field_validator("sha256", "commit_sha")
+    @classmethod
+    def lowercase_hex(cls, value: str | None) -> str | None:
+        # Get-FileHash de Windows lo da en mayúsculas.
+        return value.lower() if value else value
+
+
+class BuildOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    game_id: UUID
+    number: int
+    platform: str
+    version: str | None
+    commit_sha: str | None
+    branch: str | None
+    status: str
+    size_bytes: int
+    sha256: str
+    created_at: datetime
+    uploaded_at: datetime | None
+    download_url: str | None = None
+
+
+class BuildUploadTicket(BaseModel):
+    build: BuildOut
+    upload_url: str
+    method: str
+    expires_in: int

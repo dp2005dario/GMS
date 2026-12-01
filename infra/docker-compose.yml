@@ -41,6 +41,7 @@ services:
     volumes:
       - storagedata:/data
     ports:
+      - "127.0.0.1:9000:9000" # API S3: aquí se suben las builds con URL firmada
       - "127.0.0.1:9001:9001" # consola solo accesible desde tu PC
 
   keycloak:
@@ -79,6 +80,9 @@ services:
       OIDC_AUDIENCE: gms-api
       REDIS_URL: redis://redis:6379/0
       STORAGE_URL: http://storage:9000
+      STORAGE_PUBLIC_URL: http://localhost:9000
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
     depends_on:
       postgres:
         condition: service_healthy

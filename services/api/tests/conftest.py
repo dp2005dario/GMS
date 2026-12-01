@@ -27,6 +27,32 @@ import app.auth  # noqa: E402
 
 app.auth.signing_key_for = lambda token: SIGNING_KEY.public_key()
 
+
+class FakeStorage:
+    """Almacenamiento en memoria: los tests «suben» archivos escribiendo en `objects`."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, int] = {}
+
+    def ensure_bucket(self) -> None:
+        pass
+
+    def presign_put(self, key: str, expires_in: int) -> str:
+        return f"http://storage.test/gms/{key}?X-Amz-Expires={expires_in}&X-Amz-Signature=put"
+
+    def presign_get(self, key: str, expires_in: int, filename: str) -> str:
+        return f"http://storage.test/gms/{key}?X-Amz-Expires={expires_in}&X-Amz-Signature=get"
+
+    def object_size(self, key: str) -> int | None:
+        return self.objects.get(key)
+
+
+FAKE_STORAGE = FakeStorage()
+
+import app.storage  # noqa: E402
+
+app.storage.get_storage = lambda: FAKE_STORAGE
+
 OWNER_URL = os.environ["DATABASE_URL"]
 APP_URL = os.environ["APP_DATABASE_URL"]
 
@@ -55,8 +81,12 @@ def database():
 def client(database):
     from fastapi.testclient import TestClient
 
+    import app.routers.builds as builds_router
     from app.main import app
+    from app.storage import _default_storage
 
+    app.dependency_overrides[builds_router.get_storage] = lambda: FAKE_STORAGE
+    _default_storage.cache_clear()
     with TestClient(app) as test_client:
         yield test_client
 

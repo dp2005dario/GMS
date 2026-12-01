@@ -1,19 +1,36 @@
+import logging
+from contextlib import asynccontextmanager
+
+import anyio
 from fastapi import Depends, FastAPI, Response
 
-from app import health
+from app import health, storage
 from app.auth import current_user
 from app.config import settings
 from app.models import User
-from app.routers import games, studios
+from app.routers import builds, games, studios
 from app.schemas import UserOut
 
+log = logging.getLogger("gms")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    try:
+        await anyio.to_thread.run_sync(storage.get_storage().ensure_bucket)
+    except Exception:  # noqa: BLE001 - la API arranca igual; /health avisará del almacenamiento
+        log.warning("No se pudo preparar el bucket de almacenamiento", exc_info=True)
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="GMS API",
     description=(
         "Game Management System architected for Pipeline Integration of Upcoming Titles.\n\n"
         "Pulsa **Authorize** para iniciar sesión o crear una cuenta."
     ),
-    version="0.3.0",
+    version="0.4.0",
     swagger_ui_init_oauth={
         "clientId": settings.oidc_client_id,
         "usePkceWithAuthorizationCodeGrant": True,
@@ -22,6 +39,7 @@ app = FastAPI(
 )
 app.include_router(studios.router)
 app.include_router(games.router)
+app.include_router(builds.router)
 
 
 @app.get("/health", tags=["Sistema"])
