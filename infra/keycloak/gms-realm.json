@@ -15,7 +15,10 @@
   "accessTokenLifespan": 900,
   "ssoSessionIdleTimeout": 7200,
   "internationalizationEnabled": true,
-  "supportedLocales": ["es", "en"],
+  "supportedLocales": [
+    "es",
+    "en"
+  ],
   "defaultLocale": "es",
   "clients": [
     {
@@ -26,13 +29,24 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "redirectUris": ["http://localhost:8090/*"],
-      "webOrigins": ["http://localhost:8090"],
+      "redirectUris": [
+        "http://localhost:8090/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8090"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:8090/*"
       },
-      "defaultClientScopes": ["basic", "profile", "email", "roles", "web-origins", "acr"],
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles",
+        "web-origins",
+        "acr"
+      ],
       "protocolMappers": [
         {
           "name": "audiencia-gms-api",
@@ -44,6 +58,42 @@
             "id.token.claim": "false"
           }
         }
+      ]
+    },
+    {
+      "clientId": "gms-cli",
+      "name": "GMS CLI",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "true",
+        "client.offline.session.idle.timeout": "2592000"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles",
+        "web-origins",
+        "acr"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audiencia-gms-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "gms-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ],
+      "optionalClientScopes": [
+        "offline_access"
       ]
     }
   ]

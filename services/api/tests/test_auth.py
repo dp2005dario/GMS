@@ -37,3 +37,9 @@ def test_rejects_token_for_another_audience(client):
 def test_rejects_token_from_another_issuer(client):
     headers = as_user("carla@cronos.dev", iss="http://falso.test/realms/gms")
     assert client.get("/v1/me", headers=headers).status_code == 401
+
+
+def test_public_config_tells_clients_where_to_log_in(client):
+    config = client.get("/v1/config").json()
+    assert config["oidc_issuer"].endswith("/realms/gms")
+    assert config["cli_client_id"] == "gms-cli"

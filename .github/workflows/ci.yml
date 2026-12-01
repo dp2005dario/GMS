@@ -29,6 +29,26 @@ jobs:
       - run: ruff format --check .
       - run: pytest -q
 
+  cli:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+      - name: Formato
+        run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Compilar para Windows, macOS y Linux
+        run: |
+          GOOS=windows GOARCH=amd64 go build -o /tmp/gms.exe ./cmd/gms
+          GOOS=darwin GOARCH=arm64 go build -o /tmp/gms-mac ./cmd/gms
+          GOOS=linux GOARCH=amd64 go build -o /tmp/gms-linux ./cmd/gms
+
   compose:
     runs-on: ubuntu-latest
     steps:

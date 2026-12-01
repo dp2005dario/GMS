@@ -50,6 +50,16 @@ async def get_health(response: Response) -> dict:
     return result
 
 
+@app.get("/v1/config", tags=["Sistema"])
+async def public_config() -> dict:
+    """Lo que necesita un cliente (CLI, web) para iniciar sesión contra este servidor."""
+    return {
+        "oidc_issuer": settings.oidc_issuer,
+        "cli_client_id": "gms-cli",
+        "web_client_id": settings.oidc_client_id,
+    }
+
+
 @app.get("/v1/me", response_model=UserOut, tags=["Sistema"])
 async def me(user: User = Depends(current_user)) -> User:
     return user

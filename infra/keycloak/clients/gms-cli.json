@@ -1,0 +1,36 @@
+{
+  "clientId": "gms-cli",
+  "name": "GMS CLI",
+  "enabled": true,
+  "publicClient": true,
+  "standardFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "implicitFlowEnabled": false,
+  "attributes": {
+    "oauth2.device.authorization.grant.enabled": "true",
+    "client.offline.session.idle.timeout": "2592000"
+  },
+  "defaultClientScopes": [
+    "basic",
+    "profile",
+    "email",
+    "roles",
+    "web-origins",
+    "acr"
+  ],
+  "protocolMappers": [
+    {
+      "name": "audiencia-gms-api",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "config": {
+        "included.custom.audience": "gms-api",
+        "access.token.claim": "true",
+        "id.token.claim": "false"
+      }
+    }
+  ],
+  "optionalClientScopes": [
+    "offline_access"
+  ]
+}

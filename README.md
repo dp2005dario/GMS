@@ -137,6 +137,20 @@ Abre http://localhost:8090/api/docs, pulsa **Authorize** y crea una cuenta o ini
 | `GET` | `/v1/studios/{id}/audit` | Crónica del estudio |
 | `GET` | `/v1/studios/{id}/audit/verify` | Comprueba que nadie ha alterado la crónica |
 
+## CLI `gms`
+
+```bash
+cd cli
+go install ./cmd/gms   # instala gms en tu PATH (carpeta go/bin)
+
+gms login               # inicia sesión desde el navegador (flujo de dispositivo OAuth)
+gms init --game ecos-del-vacio          # conecta la carpeta con un juego (crea gms.yaml)
+gms build push dist/juego.zip -p steam -v 0.4.2   # hash, registro, subida y verificación
+gms build list
+```
+
+En CI se usa la variable `GMS_TOKEN` en lugar de `gms login`.
+
 ## Tests
 
 Necesitan un PostgreSQL de pruebas (en CI se levanta solo).
