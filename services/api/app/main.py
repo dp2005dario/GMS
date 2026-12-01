@@ -9,7 +9,7 @@ from app import events, health, storage
 from app.auth import current_user
 from app.config import settings
 from app.models import User
-from app.routers import builds, games, studios
+from app.routers import builds, games, liveops, runtime, studios
 from app.schemas import UserOut
 
 log = logging.getLogger("gms")
@@ -46,6 +46,8 @@ app = FastAPI(
 app.include_router(studios.router)
 app.include_router(games.router)
 app.include_router(builds.router)
+app.include_router(liveops.router)
+app.include_router(runtime.router)
 
 
 @app.get("/health", tags=["Sistema"])

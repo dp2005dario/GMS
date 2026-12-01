@@ -119,9 +119,7 @@ class UserOut(BaseModel):
 
 class BuildCreate(BaseModel):
     platform: Platform
-    size_bytes: int = Field(
-        gt=0, le=8 * 1024**3, description="Tamaño exacto del archivo en bytes", examples=[25]
-    )
+    size_bytes: int = Field(gt=0, le=8 * 1024**3, description="Tamaño exacto del archivo en bytes", examples=[25])
     sha256: str = Field(
         pattern=r"^[0-9a-fA-F]{64}$",
         description="Hash SHA-256 del archivo. En Windows: (Get-FileHash archivo -Algorithm SHA256).Hash",
@@ -160,3 +158,93 @@ class BuildUploadTicket(BaseModel):
     upload_url: str
     method: str
     expires_in: int
+
+
+# ---------- LiveOps ----------
+
+EnvName = Literal["dev", "qa", "prod"]
+ParamKey = r"^[a-z][a-z0-9_]{0,59}$"
+
+
+class ParameterIn(BaseModel):
+    key: str = Field(pattern=ParamKey, examples=["boss_damage"])
+    label: str = Field(min_length=1, max_length=80, examples=["Daño del jefe"])
+    type: Literal["number", "boolean"] = "number"
+    unit: str | None = Field(default=None, max_length=20, examples=["pts"])
+    min_value: float | None = Field(default=None, examples=[0])
+    max_value: float | None = Field(default=None, examples=[200])
+    safe_min: float | None = Field(default=None, examples=[30], description="Inicio del corredor seguro")
+    safe_max: float | None = Field(default=None, examples=[80], description="Fin del corredor seguro")
+    default_value: float | bool = Field(examples=[40])
+    critical: bool = Field(default=False, description="Cualquier cambio necesita doble llave")
+    description: str | None = Field(default=None, max_length=300)
+
+    @field_validator("default_value")
+    @classmethod
+    def default_matches_type(cls, value, info):
+        expected_bool = info.data.get("type") == "boolean"
+        if expected_bool != isinstance(value, bool):
+            raise ValueError("el valor por defecto no coincide con el tipo")
+        return value
+
+
+class ParameterOut(ParameterIn):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ConfigChange(BaseModel):
+    changes: dict[str, float | bool] = Field(min_length=1, examples=[{"boss_damage": 55}])
+    reason: str | None = Field(default=None, max_length=300, examples=["El jefe es demasiado fácil"])
+
+
+class ConfigRevert(BaseModel):
+    to_number: int = Field(ge=1)
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class ConfigVersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    number: int
+    values: dict
+    changes: dict
+    reason: str | None
+    status: str
+    needs_approval_because: str | None
+    created_by: UUID | None
+    reviewed_by: UUID | None
+    created_at: datetime
+    activated_at: datetime | None
+
+
+class EnvironmentConfig(BaseModel):
+    environment: str
+    active: ConfigVersionOut | None
+    values: dict
+    parameters: list[ParameterOut]
+    pending: list[ConfigVersionOut]
+
+
+class ApiKeyCreate(BaseModel):
+    label: str = Field(min_length=1, max_length=60, examples=["Build web de la demo"])
+
+
+class ApiKeyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    label: str
+    prefix: str
+    created_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+class ApiKeyCreated(ApiKeyOut):
+    key: str = Field(description="Se muestra una sola vez: guárdala en el juego o en tu bóveda de secretos")
+
+
+class RuntimeConfig(BaseModel):
+    game: str
+    environment: str
+    version: int
+    values: dict

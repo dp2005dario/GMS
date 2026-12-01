@@ -106,3 +106,55 @@ class Build(Base):
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
+    environment_id: Mapped[UUID] = mapped_column(ForeignKey("environments.id"))
+    label: Mapped[str] = mapped_column(String(60))
+    prefix: Mapped[str] = mapped_column(String(20))
+    key_hash: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ConfigParameter(Base):
+    __tablename__ = "config_parameters"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
+    key: Mapped[str] = mapped_column(String(60))
+    label: Mapped[str] = mapped_column(String(80))
+    type: Mapped[str] = mapped_column(String(10))
+    unit: Mapped[str | None] = mapped_column(String(20))
+    min_value: Mapped[float | None]
+    max_value: Mapped[float | None]
+    safe_min: Mapped[float | None]
+    safe_max: Mapped[float | None]
+    default_value: Mapped[float | bool] = mapped_column(JSONB)
+    critical: Mapped[bool] = mapped_column(default=False)
+    description: Mapped[str | None] = mapped_column(String(300))
+    position: Mapped[int] = mapped_column(default=0)
+
+
+class ConfigVersion(Base):
+    __tablename__ = "config_versions"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
+    environment_id: Mapped[UUID] = mapped_column(ForeignKey("environments.id"))
+    number: Mapped[int]
+    values: Mapped[dict] = mapped_column(JSONB)
+    changes: Mapped[dict] = mapped_column(JSONB, default=dict)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(12))
+    needs_approval_because: Mapped[str | None] = mapped_column(String(200))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

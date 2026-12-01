@@ -103,9 +103,7 @@ async def record(
 
 async def verify_chain(session: AsyncSession, studio_id: UUID) -> dict:
     entries = (
-        await session.scalars(
-            select(AuditEntry).where(AuditEntry.studio_id == studio_id).order_by(AuditEntry.seq)
-        )
+        await session.scalars(select(AuditEntry).where(AuditEntry.studio_id == studio_id).order_by(AuditEntry.seq))
     ).all()
     expected_prev = GENESIS
     for expected_seq, entry in enumerate(entries, start=1):

@@ -73,9 +73,7 @@ async def update_game(
     session: AsyncSession = Depends(get_session),
 ) -> Game:
     """Renombra, archiva o restaura un juego. Archivar no borra nada: builds y crónica se conservan."""
-    game = await session.scalar(
-        select(Game).where(Game.id == game_id, Game.studio_id == membership.studio_id)
-    )
+    game = await session.scalar(select(Game).where(Game.id == game_id, Game.studio_id == membership.studio_id))
     if game is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Juego no encontrado")
     actions: list[tuple[str, dict]] = []
@@ -107,9 +105,7 @@ async def get_game(
     membership: Membership = Depends(studio_member),
     session: AsyncSession = Depends(get_session),
 ) -> Game:
-    game = await session.scalar(
-        select(Game).where(Game.id == game_id, Game.studio_id == membership.studio_id)
-    )
+    game = await session.scalar(select(Game).where(Game.id == game_id, Game.studio_id == membership.studio_id))
     if game is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Juego no encontrado")
     return game

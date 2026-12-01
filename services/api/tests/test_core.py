@@ -123,7 +123,4 @@ def test_owner_can_rename_studio_and_it_is_audited(client):
     log = client.get(f"/v1/studios/{studio['id']}/audit", headers=ANA).json()
     assert log[0]["action"] == "studio.updated"
     assert log[0]["data"] == {"name": {"from": "Nombre Provisional", "to": "Estudio Definitivo"}}
-    assert (
-        client.patch(f"/v1/studios/{studio['id']}", json={"name": "Hackeado"}, headers=BRUNO).status_code
-        == 404
-    )
+    assert client.patch(f"/v1/studios/{studio['id']}", json={"name": "Hackeado"}, headers=BRUNO).status_code == 404

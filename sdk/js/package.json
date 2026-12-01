@@ -1,0 +1,8 @@
+{
+  "name": "@gms/sdk",
+  "version": "0.1.0",
+  "description": "SDK de GMS para juegos web: configuración en vivo (LiveOps).",
+  "type": "module",
+  "main": "src/index.ts",
+  "license": "MIT"
+}

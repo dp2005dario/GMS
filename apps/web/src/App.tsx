@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 
 import { api, type Game, type Me, type Studio } from "./api";
@@ -7,16 +7,29 @@ import { BuildsPanel } from "./components/BuildsPanel";
 import { CommandPalette, type Command } from "./components/CommandPalette";
 import { ConfirmArchive, StudioSettings } from "./components/Dialogs";
 import { CreateGame, CreateStudio } from "./components/Forms";
+import { GameView, type GameTab } from "./components/GameView";
+import { LiveOpsPanel } from "./components/LiveOpsPanel";
 import { Toasts, useToasts } from "./components/Toasts";
 import { useStudioEvents } from "./events";
 import { PLATFORMS, type Platform } from "./platforms";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar, type Env } from "./components/Topbar";
 
+// La arena (Three.js) se carga aparte: quien solo usa el panel no descarga el motor 3D.
+const PlayPage = lazy(() => import("./games/PlayPage"));
+
 export function App() {
   return (
     <Routes>
       <Route path="/callback" element={<Callback />} />
+      <Route
+        path="/play"
+        element={
+          <Suspense fallback={<Splash message="Cargando la arena…" />}>
+            <PlayPage />
+          </Suspense>
+        }
+      />
       <Route path="/*" element={<Authenticated />} />
     </Routes>
   );
@@ -46,13 +59,15 @@ function Authenticated() {
       <Route path="/" element={<Studio />} />
       <Route path="/:studioSlug" element={<Studio />} />
       <Route path="/:studioSlug/:gameSlug" element={<Studio />} />
+      <Route path="/:studioSlug/:gameSlug/:tab" element={<Studio />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }
 
 function Studio() {
-  const { studioSlug, gameSlug } = useParams();
+  const { studioSlug, gameSlug, tab: tabParam } = useParams();
+  const tab: GameTab = tabParam === "liveops" ? "liveops" : "builds";
   const navigate = useNavigate();
   const [me, setMe] = useState<Me | null>(null);
   const [studios, setStudios] = useState<Studio[] | null>(null);
@@ -64,6 +79,7 @@ function Studio() {
   const [settings, setSettings] = useState(false);
   const [archiving, setArchiving] = useState<Game | null>(null);
   const [buildsVersion, setBuildsVersion] = useState(0);
+  const [configVersion, setConfigVersion] = useState(0);
   const { toasts, push } = useToasts();
 
   const studio = studios?.find((s) => s.slug === studioSlug) ?? studios?.[0] ?? null;
@@ -114,13 +130,24 @@ function Studio() {
       if (event.type === "game.created") push("growing", `Nuevo juego: ${p.name}`);
     }
     if (event.type === "studio.updated") api.studios().then(setStudios);
+    if (event.resource_type === "config") {
+      setConfigVersion((v) => v + 1);
+      const changes = (event.payload as { changes?: Record<string, unknown> }).changes ?? {};
+      if (event.type === "config.proposed") push("info", "Un cambio de LiveOps espera la segunda llave");
+      if (event.type === "config.changed" || event.type === "config.approved")
+        push("growing", `LiveOps: ${Object.keys(changes).length} valor(es) cambiados en vivo`);
+      if (event.type === "config.reverted") push("info", "Configuración revertida");
+    }
   });
 
   const changeEnv = (e: Env) => {
     setEnv(e);
     localStorageSet("gms.env", e);
   };
-  const openGame = useCallback((g: Game) => navigate(`/${studio?.slug}/${g.slug}`), [navigate, studio?.slug]);
+  const openGame = useCallback(
+    (g: Game) => navigate(`/${studio?.slug}/${g.slug}/${tab}`),
+    [navigate, studio?.slug, tab],
+  );
 
   const commands = useMemo<Command[]>(
     () => [
@@ -155,7 +182,13 @@ function Studio() {
     );
   else if (game)
     content = (
-      <BuildsPanel studio={studio} game={game} refreshKey={buildsVersion} onArchive={() => setArchiving(game)} />
+      <GameView studio={studio} game={game} tab={tab} onArchive={() => setArchiving(game)}>
+        {tab === "liveops" ? (
+          <LiveOpsPanel studio={studio} game={game} env={env} me={me} refreshKey={configVersion} notify={push} />
+        ) : (
+          <BuildsPanel studio={studio} game={game} refreshKey={buildsVersion} />
+        )}
+      </GameView>
     );
   else content = <Splash message="Cargando juegos…" inline />;
 

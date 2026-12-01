@@ -74,9 +74,7 @@ def test_archived_games_are_hidden_but_kept(client):
 
 
 def test_studio_slug_can_change_once_free(client):
-    studio = client.post(
-        "/v1/studios", json={"name": "Slug Raro", "slug": "i440avr-kqcg"}, headers=ANA
-    ).json()
+    studio = client.post("/v1/studios", json={"name": "Slug Raro", "slug": "i440avr-kqcg"}, headers=ANA).json()
     response = client.patch(f"/v1/studios/{studio['id']}", json={"slug": "estudio-limpio"}, headers=ANA)
     assert response.json()["slug"] == "estudio-limpio"
     other = client.post("/v1/studios", json={"name": "Otro"}, headers=ANA).json()

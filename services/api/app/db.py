@@ -28,9 +28,7 @@ async def get_session() -> AsyncIterator[AsyncSession]:
         yield session
 
 
-async def set_context(
-    session: AsyncSession, *, user_id: UUID | None = None, studio_id: UUID | None = None
-) -> None:
+async def set_context(session: AsyncSession, *, user_id: UUID | None = None, studio_id: UUID | None = None) -> None:
     """Indica a PostgreSQL quién pide y para qué estudio. Las políticas RLS filtran con estos valores.
 
     `set_config(..., true)` solo dura hasta el final de la transacción, así que nunca se filtra

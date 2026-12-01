@@ -80,9 +80,7 @@ async def publish_pending(conn: asyncpg.Connection, sink: Sink, batch: int = 200
                     "type": row["event_type"],
                     "resource_type": row["resource_type"],
                     "resource_id": str(row["resource_id"]) if row["resource_id"] else "",
-                    "payload": row["payload"]
-                    if isinstance(row["payload"], str)
-                    else json.dumps(row["payload"]),
+                    "payload": row["payload"] if isinstance(row["payload"], str) else json.dumps(row["payload"]),
                     "created_at": row["created_at"].isoformat(),
                 }
             )

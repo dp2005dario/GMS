@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type Build, type Game, type Studio } from "../api";
 import { humanBytes, relativeTime } from "../format";
 import { PLATFORMS, PLATFORM_ORDER, type Platform } from "../platforms";
-import { CopyIcon, DownloadIcon, MoreIcon } from "./Icons";
+import { CopyIcon, DownloadIcon } from "./Icons";
 import { PlatformChip, PlatformLogo } from "./PlatformLogo";
 
 const STATUS: Record<Build["status"], { label: string; tone: string }> = {
@@ -12,12 +12,10 @@ const STATUS: Record<Build["status"], { label: string; tone: string }> = {
   failed: { label: "Fallida", tone: "problem" },
 };
 
-type Props = { studio: Studio; game: Game; refreshKey: number; onArchive: () => void };
+type Props = { studio: Studio; game: Game; refreshKey: number };
 
-export function BuildsPanel({ studio, game, refreshKey, onArchive }: Props) {
+export function BuildsPanel({ studio, game, refreshKey }: Props) {
   const [builds, setBuilds] = useState<Build[] | null>(null);
-  const [menu, setMenu] = useState(false);
-  const canManage = studio.role === "owner" || studio.role === "admin";
   const [error, setError] = useState<string | null>(null);
   const [platform, setPlatform] = useState<Platform | "all">("all");
 
@@ -51,16 +49,9 @@ export function BuildsPanel({ studio, game, refreshKey, onArchive }: Props) {
   }
 
   return (
-    <section className="panel">
-      <div className="panel-header">
-        <div className="title-card">
-          <h1>{game.name}</h1>
-          <p>
-            {game.engine ? `${capitalize(game.engine)} · ` : ""}
-            {builds ? `${builds.length} builds · ${uploaded} subidas` : "Cargando builds…"}
-          </p>
-        </div>
-        <div className="header-actions">
+    <section>
+      <div className="toolbar">
+        <p>{builds ? `${builds.length} builds · ${uploaded} subidas` : "Cargando builds…"}</p>
         <div className="platform-tabs" role="tablist" aria-label="Plataforma">
           <button className={platform === "all" ? "active" : ""} onClick={() => setPlatform("all")}>
             Todas
@@ -71,26 +62,6 @@ export function BuildsPanel({ studio, game, refreshKey, onArchive }: Props) {
               {PLATFORMS[p].title}
             </button>
           ))}
-        </div>
-        {canManage && (
-          <div className="more">
-            <button className="icon-button" aria-label="Más acciones" onClick={() => setMenu((v) => !v)}>
-              <MoreIcon />
-            </button>
-            {menu && (
-              <div className="menu menu-right" onMouseLeave={() => setMenu(false)}>
-                <button
-                  onClick={() => {
-                    setMenu(false);
-                    onArchive();
-                  }}
-                >
-                  Archivar juego
-                </button>
-              </div>
-            )}
-          </div>
-        )}
         </div>
       </div>
 
@@ -170,4 +141,3 @@ function EmptyBuilds({ game }: { game: Game }) {
   );
 }
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

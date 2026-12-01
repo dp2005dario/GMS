@@ -26,9 +26,7 @@ async def create_studio(
     studio_id = uuid7()
     slug = body.slug or slugify(body.name)
     if len(slug) < 3:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "El nombre necesita al menos 3 letras o números"
-        )
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El nombre necesita al menos 3 letras o números")
     await set_context(session, user_id=user.id, studio_id=studio_id)
     studio = Studio(id=studio_id, name=body.name, slug=slug)
     session.add(studio)
@@ -85,9 +83,7 @@ async def update_studio(
     try:
         await session.flush()
     except IntegrityError:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"El identificador «{body.slug}» ya está en uso"
-        ) from None
+        raise HTTPException(status.HTTP_409_CONFLICT, f"El identificador «{body.slug}» ya está en uso") from None
     await audit.record(
         session,
         studio_id=studio.id,
