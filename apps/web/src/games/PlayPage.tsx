@@ -1,6 +1,8 @@
 import { GMS } from "@gms/sdk";
 import { useEffect, useState } from "react";
 
+import { DUNGEON_LABELS, DungeonGame } from "./dungeon/DungeonGame";
+import { DUNGEON_DEFAULTS, type DungeonConfig } from "./dungeon/sim";
 import { RACING_LABELS, RacingGame } from "./racing/RacingGame";
 import { RACING_DEFAULTS, type RacingConfig } from "./racing/sim";
 
@@ -8,12 +10,14 @@ type Values = Record<string, number | boolean>;
 type Status = { version: number; env: string; online: boolean };
 
 /** Detecta qué demo cargar por los parámetros que define GMS (o por ?demo=). */
-function detectDemo(values: Values): "racing" {
-  void values;
-  return "racing";
+type Demo = "racing" | "dungeon";
+function detectDemo(values: Values): Demo | null {
+  if ("boss_hp" in values) return "dungeon";
+  if ("top_speed" in values) return "racing";
+  return null;
 }
 
-const LABELS: Record<string, string> = { ...RACING_LABELS };
+const LABELS: Record<string, string> = { ...RACING_LABELS, ...DUNGEON_LABELS };
 
 /**
  * Anfitrión de las demos: conecta con GMS mediante el SDK y pasa la configuración en vivo al juego.
@@ -57,10 +61,13 @@ export default function PlayPage() {
   }, []);
 
   if (error) return <div className="play-error">{error}</div>;
-  const demo = (query.get("demo") as "racing" | null) ?? detectDemo(values);
+  const demo = (query.get("demo") as Demo | null) ?? detectDemo(values) ?? (status ? "racing" : null);
 
   return (
     <div className={`play ${preview ? "is-preview" : ""}`}>
+      {demo === "dungeon" && (
+        <DungeonGame config={{ ...DUNGEON_DEFAULTS, ...(values as Partial<DungeonConfig>) }} seed={seed} preview={preview} />
+      )}
       {demo === "racing" && (
         <RacingGame config={{ ...RACING_DEFAULTS, ...(values as Partial<RacingConfig>) }} seed={seed} preview={preview} />
       )}

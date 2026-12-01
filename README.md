@@ -111,13 +111,15 @@ docker compose up -d --build
 
 ## Demo viva: LiveOps
 
-1. En la web, abre un juego → pestaña **LiveOps** → «Usar la plantilla de la arena de demo».
-2. A la izquierda corre la **arena 3D** (Three.js), un juego real conectado con el SDK de GMS.
+1. En la web, abre un juego → pestaña **LiveOps** → elige una demo:
+   - **Carreras · Circuito Cronos**: coches 3D, rivales con IA, derrapes, turbo y ciudad neón.
+   - **Mazmorra · Cripta Cronos**: un caballero contra oleadas de esqueletos y el Rey Esqueleto.
+2. A la izquierda corre la demo (Three.js), un juego real conectado con el SDK de GMS.
 3. Mueve un dial y pulsa «Aplicar»: el juego cambia en uno o dos segundos.
 4. Fuera del corredor seguro, o en parámetros críticos, el cambio necesita **una segunda persona** (doble llave).
 5. «Revertir configuración» vuelve a la versión anterior al instante.
 
-La arena es **determinista** (paso de física fijo y semilla): la misma semilla, configuración y entradas producen exactamente la misma partida. Es la base de la reproducción de bugs de la fase 3.
+Las demos son **deterministas** (paso de física fijo y semilla): la misma semilla, configuración y entradas producen exactamente la misma partida. Es la base de la reproducción de bugs de la fase 3.
 
 ```ts
 import { GMS } from "@gms/sdk";
@@ -185,6 +187,7 @@ Los tests comprueban, entre otras cosas, que un estudio no puede ver los datos d
 
 <div align="center">
 
+Modelos 3D de [Kenney](https://kenney.nl) y [KayKit](https://kaylousberg.com) (licencia CC0).
 Proyecto personal de portfolio. Steam, PlayStation y Nintendo Switch son marcas de sus respectivos propietarios; GMS no está afiliado a ellos.
 
 </div>

@@ -23,7 +23,7 @@ const num = (key: string, label: string, min: number, max: number, safeMin: numb
 });
 
 /** Plantillas de las demos de GMS (coinciden con lo que lee cada juego). */
-export const TEMPLATES: Record<"racing", { label: string; description: string; parameters: Template }> = {
+export const TEMPLATES: Record<"racing" | "dungeon", { label: string; description: string; parameters: Template }> = {
   racing: {
     label: "Carreras · Circuito Cronos",
     description: "Coches, rivales con IA, derrapes y turbo",
@@ -33,6 +33,17 @@ export const TEMPLATES: Record<"racing", { label: string; description: string; p
       num("rival_count", "Rivales", 0, 9, 3, 7, 5),
       num("rival_skill", "Nivel de los rivales", 0.6, 1.15, 0.8, 1.02, 0.92),
       { key: "infinite_boost", label: "Turbo infinito", type: "boolean", min_value: null, max_value: null, safe_min: null, safe_max: null, default_value: false, critical: true },
+    ],
+  },
+  dungeon: {
+    label: "Mazmorra · Cripta Cronos",
+    description: "Caballero contra oleadas de esqueletos y un jefe",
+    parameters: [
+      num("wave_size", "Esqueletos por oleada", 1, 16, 3, 9, 6),
+      num("enemy_speed", "Velocidad de los enemigos", 0.5, 2, 0.8, 1.35, 1),
+      num("hero_damage", "Daño del héroe", 5, 120, 20, 45, 30),
+      num("boss_hp", "Vida del jefe", 200, 5000, 600, 1800, 1000),
+      { key: "god_mode", label: "Modo dios", type: "boolean", min_value: null, max_value: null, safe_min: null, safe_max: null, default_value: false, critical: true },
     ],
   },
 };

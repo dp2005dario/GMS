@@ -448,3 +448,36 @@ input:disabled { opacity: 0.6; }
 .history-item.superseded, .history-item.rejected { opacity: 0.7; }
 .history-changes { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-2); }
 .change strong { color: var(--text); }
+
+/* ---------- Mazmorra ---------- */
+.crypt { position: absolute; inset: 0; font-family: "Inter Variable", sans-serif; }
+.crypt canvas { cursor: crosshair; }
+.crypt-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%); }
+.crypt-hero {
+  position: absolute; left: 18px; bottom: 18px; display: flex; gap: 12px; align-items: center; padding: 10px 14px 10px 10px;
+  border: 1px solid var(--line-strong); border-radius: 18px; background: rgba(10, 12, 17, 0.7); backdrop-filter: blur(6px);
+}
+.crypt-portrait { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; color: #0a0c11;
+  background: linear-gradient(135deg, var(--cyan), var(--violet)); box-shadow: 0 0 18px rgba(92, 200, 255, 0.4); }
+.crypt-hero-info strong { font-size: 15px; }
+.crypt-hp { position: relative; width: 220px; height: 16px; margin-top: 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.crypt-hp span { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #3aa8e0, var(--cyan)); box-shadow: 0 0 12px var(--cyan); transition: width 0.15s; }
+.crypt-hp.god span { background: var(--lime); box-shadow: 0 0 12px var(--lime); }
+.crypt-hp label { position: absolute; inset: 0; text-align: center; font-size: 11px; font-weight: 700; line-height: 16px; color: #fff; text-shadow: 0 1px 3px #000; }
+.crypt-stats { position: absolute; top: 18px; left: 18px; display: flex; gap: 8px; }
+.crypt-stats span { padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: rgba(10, 12, 17, 0.7); font-size: 13px; color: var(--text-2); }
+.crypt-stats b { color: var(--text); margin-left: 4px; }
+.crypt-combo { position: absolute; right: 30px; top: 40%; text-align: center; font-size: 64px; font-weight: 900; color: var(--lime);
+  text-shadow: 0 0 24px rgba(183, 243, 107, 0.7); animation: pop 0.35s ease-out; line-height: 1; }
+.crypt-combo span { display: block; font-size: 14px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-2); }
+.crypt-boss { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); width: min(560px, 70vw); text-align: center; }
+.crypt-boss > span { font-size: 13px; font-weight: 700; letter-spacing: 0.25em; text-transform: uppercase; color: var(--coral); text-shadow: 0 0 12px rgba(255, 122, 89, 0.6); }
+.crypt-boss-bar { margin-top: 6px; height: 14px; border-radius: 7px; border: 1px solid rgba(255, 122, 89, 0.5); background: rgba(10, 12, 17, 0.75); overflow: hidden; }
+.crypt-boss-bar span { display: block; height: 100%; background: linear-gradient(90deg, #ff4f2e, var(--coral)); box-shadow: 0 0 14px var(--coral); transition: width 0.2s; }
+.crypt-banner { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); font-size: 46px; font-weight: 900; white-space: nowrap;
+  color: #fff; text-shadow: 0 0 30px rgba(139, 123, 255, 0.8), 0 4px 18px #000; animation: pop 0.6s ease-out; pointer-events: none; }
+.crypt-banner.dead { color: var(--coral); font-size: 32px; text-shadow: 0 0 24px rgba(255, 122, 89, 0.7), 0 4px 18px #000; }
+.is-preview .crypt-hero { transform: scale(0.75); transform-origin: left bottom; left: 10px; bottom: 10px; }
+.is-preview .crypt-banner { font-size: 30px; }
+.is-preview .crypt-boss { top: 44px; }
+.is-preview .crypt-stats { transform: scale(0.85); transform-origin: left top; top: 10px; left: 10px; }
