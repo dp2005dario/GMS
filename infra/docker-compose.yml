@@ -64,7 +64,12 @@ services:
     build: ../services/api
     restart: unless-stopped
     environment:
+      GMS_ENV: dev
+      # Propietario: solo para migraciones
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/gms
+      # Rol limitado con Row Level Security: el que usa la API
+      APP_DATABASE_URL: postgresql://gms_app:${APP_DB_PASSWORD}@postgres:5432/gms
+      GMS_APP_DB_PASSWORD: ${APP_DB_PASSWORD}
       REDIS_URL: redis://redis:6379/0
       STORAGE_URL: http://storage:9000
     depends_on:
@@ -77,7 +82,7 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8090:80" # para probar en local: http://localhost:8080
+      - "127.0.0.1:8090:80" # para probar en local: http://localhost:8090
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:

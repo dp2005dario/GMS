@@ -1,0 +1,88 @@
+import re
+import unicodedata
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+Platform = Literal["steam", "playstation", "switch", "web"]
+Engine = Literal["unity", "unreal", "godot", "web", "custom"]
+SLUG = r"^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$"
+
+
+def slugify(value: str) -> str:
+    # «Ecos del Vacío» → «ecos-del-vacio»: quitamos tildes antes de limpiar.
+    ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_value.lower()).strip("-")
+    return slug[:40].strip("-")
+
+
+class StudioCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    slug: str | None = Field(default=None, pattern=SLUG)
+
+
+class StudioOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    name: str
+    slug: str
+    created_at: datetime
+    role: str | None = None
+
+
+class GameCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    slug: str | None = Field(default=None, pattern=SLUG)
+    engine: Engine | None = None
+    repo_url: str | None = Field(default=None, max_length=300)
+    platforms: list[Platform] = Field(min_length=1)
+
+    @field_validator("platforms")
+    @classmethod
+    def unique_platforms(cls, value: list[str]) -> list[str]:
+        return sorted(set(value))
+
+
+class EnvironmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    name: str
+
+
+class GameOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    studio_id: UUID
+    name: str
+    slug: str
+    engine: str | None
+    repo_url: str | None
+    created_at: datetime
+    platforms: list[str]
+    environments: list[EnvironmentOut]
+
+    @field_validator("platforms", mode="before")
+    @classmethod
+    def platform_names(cls, value):
+        return [p if isinstance(p, str) else p.platform for p in value]
+
+
+class AuditEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    seq: int
+    actor_id: UUID | None
+    action: str
+    resource_type: str
+    resource_id: UUID | None
+    data: dict
+    created_at: datetime
+    hash: str
+
+
+class ChainVerification(BaseModel):
+    ok: bool
+    entries: int
+    broken_at: int | None
+    head: str | None = None

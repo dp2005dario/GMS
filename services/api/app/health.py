@@ -18,7 +18,7 @@ Check = Callable[[], Awaitable[None]]
 
 
 async def check_postgres() -> None:
-    conn = await asyncpg.connect(settings.database_url, timeout=settings.check_timeout_s)
+    conn = await asyncpg.connect(settings.app_database_url, timeout=settings.check_timeout_s)
     try:
         await conn.fetchval("SELECT 1")
     finally:
