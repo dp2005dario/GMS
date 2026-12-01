@@ -19,6 +19,7 @@ class Storage(Protocol):
     def presign_put(self, key: str, expires_in: int) -> str: ...
     def presign_get(self, key: str, expires_in: int, filename: str) -> str: ...
     def object_size(self, key: str) -> int | None: ...
+    def put_object(self, key: str, content: bytes) -> None: ...
 
 
 class S3Storage:
@@ -63,6 +64,9 @@ class S3Storage:
             },
             ExpiresIn=expires_in,
         )
+
+    def put_object(self, key: str, content: bytes) -> None:
+        self.internal.put_object(Bucket=self.bucket, Key=key, Body=content)
 
     def object_size(self, key: str) -> int | None:
         try:

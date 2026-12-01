@@ -1,4 +1,4 @@
-import { userManager } from "./auth";
+import { accessToken } from "./auth";
 import type { Platform } from "./platforms";
 
 export type Studio = { id: string; name: string; slug: string; role: string | null };
@@ -73,13 +73,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const user = await userManager.getUser();
+  const token = await accessToken();
   const response = await fetch(`/api${path}`, {
     method,
     headers: {
       Accept: "application/json",
       ...(body ? { "Content-Type": "application/json" } : {}),
-      ...(user ? { Authorization: `Bearer ${user.access_token}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });

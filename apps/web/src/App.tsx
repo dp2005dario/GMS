@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 
 import { api, type Game, type Me, type Studio } from "./api";
-import { currentUser, login, logout, userManager } from "./auth";
+import { currentUser, isDemo, leaveDemo, login, logout, startDemo, userManager } from "./auth";
 import { BuildsPanel } from "./components/BuildsPanel";
 import { CommandPalette, type Command } from "./components/CommandPalette";
 import { ConfirmArchive, StudioSettings } from "./components/Dialogs";
@@ -193,7 +193,14 @@ function Studio() {
   else content = <Splash message="Cargando juegos…" inline />;
 
   return (
-    <div className="shell">
+    <div className={`shell ${isDemo() ? "demo" : ""}`}>
+      {isDemo() && (
+        <div className="demo-ribbon">
+          Estás en la <b>demo</b> de GMS: cambia lo que quieras, todo se restablece cada noche. Si propones un cambio que
+          necesita doble llave, Lucía (productora) lo aprobará en unos segundos.
+          <button onClick={() => (leaveDemo(), login(true))}>Crear mi estudio</button>
+        </div>
+      )}
       <Topbar
         me={me}
         studio={studio}
@@ -246,6 +253,18 @@ function Studio() {
 }
 
 function Welcome() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const demo = async () => {
+    setBusy(true);
+    try {
+      const slug = await startDemo();
+      window.location.href = `/${slug}`;
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
   return (
     <div className="welcome">
       <div className="welcome-card">
@@ -253,13 +272,19 @@ function Welcome() {
         <h1>GMS · Game Management System</h1>
         <p>Del primer commit al jugador.</p>
         <div className="form-actions">
-          <button className="primary" onClick={() => login()}>
+          <button className="primary" onClick={demo} disabled={busy}>
+            {busy ? "Abriendo la demo…" : "Probar la demo · sin registro"}
+          </button>
+        </div>
+        <div className="form-actions">
+          <button className="secondary" onClick={() => login()}>
             Iniciar sesión
           </button>
           <button className="secondary" onClick={() => login(true)}>
             Crear cuenta
           </button>
         </div>
+        {error && <div className="notice problem">{error}</div>}
       </div>
     </div>
   );

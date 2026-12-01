@@ -1,0 +1,93 @@
+import asyncio
+import time
+
+import jwt
+
+from app import demo
+from tests.conftest import as_user
+
+
+def visitor(client) -> dict:
+    response = client.post("/v1/demo/session")
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def test_visitor_enters_demo_studio_without_account(client):
+    headers = visitor(client)
+    me = client.get("/v1/me", headers=headers).json()
+    assert me["email"] == "visitante@demo.gms"
+    studios = client.get("/v1/studios", headers=headers).json()
+    assert [(s["slug"], s["role"]) for s in studios] == [("demo", "admin")]
+
+
+def test_demo_studio_has_games_builds_and_valid_chronicle(client):
+    headers = visitor(client)
+    studio = client.get("/v1/studios", headers=headers).json()[0]
+    games = client.get(f"/v1/studios/{studio['id']}/games", headers=headers).json()
+    assert {g["slug"] for g in games} == {"circuito-cronos", "cripta-cronos"}
+    builds = client.get(f"/v1/studios/{studio['id']}/games/{games[0]['id']}/builds", headers=headers).json()
+    assert len(builds) == 6 and {"uploaded", "failed"} == {b["status"] for b in builds}
+    verify = client.get(f"/v1/studios/{studio['id']}/audit/verify", headers=headers).json()
+    assert verify["ok"] is True and verify["entries"] > 10
+
+
+def test_visitor_can_be_the_second_key_of_a_pending_proposal(client):
+    headers = visitor(client)
+    studio = client.get("/v1/studios", headers=headers).json()[0]
+    game = next(
+        g
+        for g in client.get(f"/v1/studios/{studio['id']}/games", headers=headers).json()
+        if g["slug"] == "cripta-cronos"
+    )
+    base = f"/v1/studios/{studio['id']}/games/{game['id']}"
+    config = client.get(f"{base}/environments/prod/config", headers=headers).json()
+    pending = config["pending"][0]
+    assert pending["changes"] == {"god_mode": {"from": False, "to": True}}
+    approved = client.post(f"{base}/config/{pending['id']}/approve", headers=headers)
+    assert approved.status_code == 200 and approved.json()["status"] == "active"
+
+
+def test_lucia_approves_what_the_visitor_proposes(client, monkeypatch):
+    headers = visitor(client)
+    studio = client.get("/v1/studios", headers=headers).json()[0]
+    game = client.get(f"/v1/studios/{studio['id']}/games", headers=headers).json()[0]
+    url = f"/v1/studios/{studio['id']}/games/{game['id']}/environments/dev/config"
+    params = client.get(url, headers=headers).json()["parameters"]
+    critical = next(p["key"] for p in params if p["critical"])
+    proposal = client.post(url, json={"changes": {critical: True}, "reason": "Probar la doble llave"}, headers=headers)
+    assert proposal.json()["status"] == "pending"
+    monkeypatch.setattr(demo, "timedelta", lambda **kw: __import__("datetime").timedelta(seconds=-60))
+    assert asyncio.run(demo.approve_visitor_proposals()) >= 1
+    assert client.get(url, headers=headers).json()["values"][critical] is True
+
+
+def test_nightly_reset_rebuilds_a_clean_studio(client):
+    asyncio.run(demo.ensure_seeded(force=True))
+    headers = visitor(client)
+    studio = client.get("/v1/studios", headers=headers).json()[0]
+    assert client.get(f"/v1/studios/{studio['id']}/audit/verify", headers=headers).json()["ok"] is True
+
+
+def test_demo_tokens_cannot_be_forged_and_expire(client):
+    forged = jwt.encode(
+        {
+            "iss": demo.DEMO_ISSUER,
+            "aud": "gms-api",
+            "sub": demo.VISITOR_SUB,
+            "iat": int(time.time()),
+            "exp": int(time.time()) + 60,
+        },
+        "secreto-inventado",
+        algorithm="HS256",
+    )
+    assert client.get("/v1/me", headers={"Authorization": f"Bearer {forged}"}).status_code == 401
+    # Un usuario normal no ve el estudio de demo
+    assert all(s["slug"] != "demo" for s in client.get("/v1/studios", headers=as_user("ajeno@x.dev")).json())
+
+
+def test_reset_hour_is_four_in_madrid():
+    from datetime import UTC, datetime
+
+    # 2026-12-01 02:00 UTC = 03:00 en Madrid → faltan 60 minutos
+    assert demo.seconds_until_reset(datetime(2026, 12, 1, 2, 0, tzinfo=UTC)) == 3600

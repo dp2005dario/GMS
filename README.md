@@ -84,11 +84,15 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | --- | --- |
 | 0 · Cimientos | ✅ Hecha |
 | 1 · Núcleo: estudios, juegos, builds, crónica, CLI, web, eventos en tiempo real | ✅ Hecha |
-| 2 · Demo viva: arena 3D + SDK + LiveOps con doble llave | 🟢 En curso |
-| 3 · QA y telemetría | ⚪ Pendiente |
+| 2 · Demo viva: carreras y mazmorra 3D, SDK, LiveOps con doble llave, modo demo sin registro | ✅ Hecha |
+| 3 · QA y telemetría | 🟢 Siguiente |
 | 4 · Despliegues: canary y rollback | ⚪ Pendiente |
 | 5 · Assets, equipo y portada | ⚪ Pendiente |
-| 6 · Visualizaciones 3D | ⚪ Pendiente |
+| 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
+
+## Probar sin registrarse
+
+En la portada, **«Probar la demo · sin registro»** abre *Estudio Cronos (demo)*: dos juegos (carreras y mazmorra), builds de un equipo ficticio, historial de LiveOps y una propuesta pendiente de doble llave que puedes aprobar tú. Si propones un cambio arriesgado, Lucía (la productora ficticia) lo aprueba en segundos. Todo se restablece cada noche a las 4:00.
 
 ## Arrancar en local
 

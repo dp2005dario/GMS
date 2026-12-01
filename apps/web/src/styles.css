@@ -40,7 +40,7 @@ p { margin: 0; color: var(--text-3); }
 /* ---------- Marco ---------- */
 .shell {
   display: grid;
-  grid-template: "top top" 60px "side stage" 1fr / 88px 1fr;
+  grid-template: "ribbon ribbon" auto "top top" 60px "side stage" 1fr / 88px 1fr;
   height: 100%;
   background:
     radial-gradient(1200px 600px at 70% -10%, rgba(139, 123, 255, 0.08), transparent 60%),
@@ -481,3 +481,13 @@ input:disabled { opacity: 0.6; }
 .is-preview .crypt-banner { font-size: 30px; }
 .is-preview .crypt-boss { top: 44px; }
 .is-preview .crypt-stats { transform: scale(0.85); transform-origin: left top; top: 10px; left: 10px; }
+
+/* ---------- Modo demo ---------- */
+.demo-ribbon {
+  grid-area: ribbon; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 7px 16px;
+  font-size: 13px; color: var(--text-2); background: linear-gradient(90deg, rgba(139, 123, 255, 0.18), rgba(92, 200, 255, 0.12));
+  border-bottom: 1px solid rgba(139, 123, 255, 0.35);
+}
+.demo-ribbon b { color: var(--text); }
+.demo-ribbon button { font-size: 13px; font-weight: 600; color: #fff; padding: 4px 12px; border-radius: 999px; background: var(--violet); }
+.welcome-card .form-actions + .form-actions { margin-top: 4px; }

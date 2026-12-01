@@ -5,11 +5,11 @@ from contextlib import asynccontextmanager
 import anyio
 from fastapi import Depends, FastAPI, Response
 
-from app import events, health, storage
+from app import demo, events, health, storage
 from app.auth import current_user
 from app.config import settings
 from app.models import User
-from app.routers import builds, games, liveops, runtime, studios
+from app.routers import builds, demo_router, games, liveops, runtime, studios
 from app.schemas import UserOut
 
 log = logging.getLogger("gms")
@@ -22,11 +22,14 @@ async def lifespan(_: FastAPI):
     except Exception:  # noqa: BLE001 - la API arranca igual; /health avisará del almacenamiento
         log.warning("No se pudo preparar el bucket de almacenamiento", exc_info=True)
     stop = asyncio.Event()
-    publisher = asyncio.create_task(events.run_publisher(stop)) if settings.events_publisher else None
+    tasks = []
+    if settings.events_publisher:
+        tasks.append(asyncio.create_task(events.run_publisher(stop)))
+    if settings.demo_enabled:
+        tasks.append(asyncio.create_task(demo.run(stop)))
     yield
     stop.set()
-    if publisher:
-        await publisher
+    await asyncio.gather(*tasks)
 
 
 app = FastAPI(
@@ -36,7 +39,7 @@ app = FastAPI(
         "Game Management System architected for Pipeline Integration of Upcoming Titles.\n\n"
         "Pulsa **Authorize** para iniciar sesión o crear una cuenta."
     ),
-    version="0.5.0",
+    version="0.6.0",
     swagger_ui_init_oauth={
         "clientId": settings.oidc_client_id,
         "usePkceWithAuthorizationCodeGrant": True,
@@ -48,6 +51,7 @@ app.include_router(games.router)
 app.include_router(builds.router)
 app.include_router(liveops.router)
 app.include_router(runtime.router)
+app.include_router(demo_router.router)
 
 
 @app.get("/health", tags=["Sistema"])

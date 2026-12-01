@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { userManager } from "./auth";
+import { accessToken } from "./auth";
 import { readStream } from "./sse";
 
 export type { StudioEvent } from "./sse";
@@ -23,9 +23,9 @@ export function useStudioEvents(studioId: string | undefined, onEvent: (event: S
     async function connect() {
       while (!controller.signal.aborted) {
         try {
-          const user = await userManager.getUser();
+          const token = await accessToken();
           const response = await fetch(`/api/v1/studios/${studioId}/events`, {
-            headers: { Accept: "text/event-stream", Authorization: `Bearer ${user?.access_token ?? ""}` },
+            headers: { Accept: "text/event-stream", Authorization: `Bearer ${token ?? ""}` },
             signal: controller.signal,
           });
           if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);

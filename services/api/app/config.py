@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     upload_url_ttl_s: int = 900
     # Publicador de eventos outbox → Redis (se desactiva en los tests)
     events_publisher: bool = True
+    # Modo demo «Estudio Cronos (demo)»: acceso sin registro, restablecido cada noche
+    demo_enabled: bool = True
     check_timeout_s: float = 2.0
 
     # Keycloak (OpenID Connect)

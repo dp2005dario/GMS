@@ -17,6 +17,7 @@ os.environ.setdefault(
 )
 os.environ.setdefault("GMS_ENV", "dev")
 os.environ.setdefault("EVENTS_PUBLISHER", "false")
+os.environ.setdefault("DEMO_ENABLED", "true")
 os.environ.setdefault("OIDC_ISSUER", "http://keycloak.test/realms/gms")
 os.environ.setdefault("OIDC_AUDIENCE", "gms-api")
 
@@ -46,6 +47,9 @@ class FakeStorage:
 
     def object_size(self, key: str) -> int | None:
         return self.objects.get(key)
+
+    def put_object(self, key: str, content: bytes) -> None:
+        self.objects[key] = len(content)
 
 
 FAKE_STORAGE = FakeStorage()

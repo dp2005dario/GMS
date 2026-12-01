@@ -43,13 +43,20 @@ def signing_key_for(token: str):
 
 
 async def decode_token(token: str) -> dict:
-    key = await anyio.to_thread.run_sync(signing_key_for, token)
+    from app import demo
+
+    # Los visitantes de la demo traen un token firmado por la propia API; el resto, por Keycloak.
+    unverified_issuer = jwt.decode(token, options={"verify_signature": False}).get("iss")
+    if settings.demo_enabled and unverified_issuer == demo.DEMO_ISSUER:
+        key, issuer = demo.demo_public_key(), demo.DEMO_ISSUER
+    else:
+        key, issuer = await anyio.to_thread.run_sync(signing_key_for, token), settings.oidc_issuer
     return jwt.decode(
         token,
         key,
         algorithms=["RS256"],
         audience=settings.oidc_audience,
-        issuer=settings.oidc_issuer,
+        issuer=issuer,
         leeway=30,
         options={"require": ["exp", "iat", "iss", "aud", "sub"]},
     )
