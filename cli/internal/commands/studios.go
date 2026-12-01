@@ -3,9 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
@@ -28,12 +26,12 @@ var studiosCmd = &cobra.Command{
 			fmt.Println(muted("Aún no perteneces a ningún estudio."))
 			return nil
 		}
-		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, muted("ESTUDIO\tIDENTIFICADOR\tROL"))
+		rows := [][]string{{"ESTUDIO", "IDENTIFICADOR", "ROL"}}
 		for _, s := range studios {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", s.Name, s.Slug, s.Role)
+			rows = append(rows, []string{s.Name, s.Slug, s.Role})
 		}
-		return w.Flush()
+		printTable(rows, nil)
+		return nil
 	},
 }
 
@@ -61,12 +59,12 @@ var gamesCmd = &cobra.Command{
 		if err := client.Do(cmd.Context(), "GET", "/v1/studios/"+studio.ID+"/games", nil, &games); err != nil {
 			return err
 		}
-		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, muted("JUEGO\tIDENTIFICADOR\tPLATAFORMAS"))
+		rows := [][]string{{"JUEGO", "IDENTIFICADOR", "PLATAFORMAS"}}
 		for _, g := range games {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", g.Name, g.Slug, strings.Join(g.Platforms, ", "))
+			rows = append(rows, []string{g.Name, g.Slug, strings.Join(g.Platforms, ", ")})
 		}
-		return w.Flush()
+		printTable(rows, nil)
+		return nil
 	},
 }
 

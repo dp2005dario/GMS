@@ -8,7 +8,7 @@ from app.auth import current_user, require_role, studio_member
 from app.db import get_session, set_context
 from app.ids import uuid7
 from app.models import AuditEntry, Membership, Studio, User
-from app.schemas import AuditEntryOut, ChainVerification, StudioCreate, StudioOut, slugify
+from app.schemas import AuditEntryOut, ChainVerification, StudioCreate, StudioOut, StudioUpdate, slugify
 
 router = APIRouter(prefix="/v1/studios", tags=["Estudios"])
 
@@ -59,6 +59,28 @@ async def list_my_studios(
         .order_by(Studio.created_at)
     )
     return [StudioOut.model_validate(s).model_copy(update={"role": role}) for s, role in rows]
+
+
+@router.patch("/{studio_id}", response_model=StudioOut)
+async def rename_studio(
+    body: StudioUpdate,
+    membership: Membership = Depends(require_role("owner", "admin")),
+    session: AsyncSession = Depends(get_session),
+) -> StudioOut:
+    """Cambia el nombre visible. El identificador (slug) no cambia: lo usan enlaces y gms.yaml."""
+    studio = await session.get(Studio, membership.studio_id)
+    previous = studio.name
+    studio.name = body.name
+    await audit.record(
+        session,
+        studio_id=studio.id,
+        actor_id=membership.user_id,
+        action="studio.renamed",
+        resource_type="studio",
+        resource_id=studio.id,
+        data={"from": previous, "to": body.name},
+    )
+    return StudioOut.model_validate(studio).model_copy(update={"role": membership.role})
 
 
 @router.get("/{studio_id}/audit", response_model=list[AuditEntryOut])

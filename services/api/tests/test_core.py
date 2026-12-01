@@ -112,3 +112,18 @@ def test_only_admins_create_games_and_verify(client):
     assert client.get(f"/v1/studios/{studio['id']}/games", headers=BRUNO).status_code == 200
     assert create_game(client, BRUNO, studio["id"]).status_code == 403
     assert client.get(f"/v1/studios/{studio['id']}/audit/verify", headers=BRUNO).status_code == 403
+
+
+def test_owner_can_rename_studio_and_it_is_audited(client):
+    studio = create_studio(client, ANA, "Nombre Provisional")
+    response = client.patch(f"/v1/studios/{studio['id']}", json={"name": "Estudio Definitivo"}, headers=ANA)
+    assert response.status_code == 200
+    assert response.json()["name"] == "Estudio Definitivo"
+    assert response.json()["slug"] == "nombre-provisional"  # el identificador no cambia
+    log = client.get(f"/v1/studios/{studio['id']}/audit", headers=ANA).json()
+    assert log[0]["action"] == "studio.renamed"
+    assert log[0]["data"] == {"from": "Nombre Provisional", "to": "Estudio Definitivo"}
+    assert (
+        client.patch(f"/v1/studios/{studio['id']}", json={"name": "Hackeado"}, headers=BRUNO).status_code
+        == 404
+    )

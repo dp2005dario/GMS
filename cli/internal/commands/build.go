@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -149,24 +148,40 @@ var buildListCmd = &cobra.Command{
 			fmt.Println(muted("Todavía no hay builds. Sube la primera con «gms build push»."))
 			return nil
 		}
-		w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-		fmt.Fprintln(w, muted("#\tPLATAFORMA\tVERSIÓN\tESTADO\tTAMAÑO\tCOMMIT\tFECHA"))
+		rows := [][]string{{"#", "PLATAFORMA", "VERSIÓN", "ESTADO", "TAMAÑO", "COMMIT", "FECHA"}}
 		for _, b := range builds {
-			fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Number, b.Platform, deref(b.Version), statusLabel(b.Status),
-				upload.HumanBytes(b.SizeBytes), short(deref(b.CommitSHA)), b.CreatedAt.Local().Format("02/01 15:04"))
+			rows = append(rows, []string{fmt.Sprint(b.Number), b.Platform, deref(b.Version), statusLabel(b.Status),
+				upload.HumanBytes(b.SizeBytes), short(deref(b.CommitSHA)), b.CreatedAt.Local().Format("02/01 15:04")})
 		}
-		return w.Flush()
+		printTable(rows, func(col int, cell string) string {
+			if col == 3 {
+				return statusColor(cell)
+			}
+			return cell
+		})
+		return nil
 	},
 }
 
 func statusLabel(status string) string {
 	switch status {
 	case "uploaded":
-		return lime("subida")
+		return "subida"
 	case "failed":
-		return red("fallida")
+		return "fallida"
 	default:
-		return muted("pendiente")
+		return "pendiente"
+	}
+}
+
+func statusColor(label string) string {
+	switch strings.TrimSpace(label) {
+	case "subida":
+		return lime(label)
+	case "fallida":
+		return red(label)
+	default:
+		return muted(label)
 	}
 }
 

@@ -35,9 +35,18 @@ var rootCmd = &cobra.Command{
 // Execute ejecuta la CLI.
 func Execute() {
 	rootCmd.Version = Version
+	hideFlagsInUseLine(rootCmd)
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, red("✗ ")+err.Error())
 		os.Exit(1)
+	}
+}
+
+// hideFlagsInUseLine quita el «[flags]» en inglés de la línea de uso de cada comando.
+func hideFlagsInUseLine(c *cobra.Command) {
+	c.DisableFlagsInUseLine = true
+	for _, child := range c.Commands() {
+		hideFlagsInUseLine(child)
 	}
 }
 

@@ -19,8 +19,14 @@ def slugify(value: str) -> str:
 
 
 class StudioCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=80)
-    slug: str | None = Field(default=None, pattern=SLUG)
+    name: str = Field(min_length=2, max_length=80, examples=["Estudio Cronos"])
+    slug: str | None = Field(
+        default=None, pattern=SLUG, examples=[None], description="Opcional: si no se indica, sale del nombre"
+    )
+
+
+class StudioUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=80, examples=["Estudio Cronos"])
 
 
 class StudioOut(BaseModel):
@@ -33,11 +39,13 @@ class StudioOut(BaseModel):
 
 
 class GameCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=80)
-    slug: str | None = Field(default=None, pattern=SLUG)
-    engine: Engine | None = None
-    repo_url: str | None = Field(default=None, max_length=300)
-    platforms: list[Platform] = Field(min_length=1)
+    name: str = Field(min_length=2, max_length=80, examples=["Ecos del Vacío"])
+    slug: str | None = Field(
+        default=None, pattern=SLUG, examples=[None], description="Opcional: si no se indica, sale del nombre"
+    )
+    engine: Engine | None = Field(default=None, examples=["godot"])
+    repo_url: str | None = Field(default=None, max_length=300, examples=[None])
+    platforms: list[Platform] = Field(min_length=1, examples=[["steam", "playstation", "switch", "web"]])
 
     @field_validator("platforms")
     @classmethod
@@ -97,11 +105,17 @@ class UserOut(BaseModel):
 
 class BuildCreate(BaseModel):
     platform: Platform
-    size_bytes: int = Field(gt=0, le=8 * 1024**3, description="Tamaño exacto del archivo en bytes")
-    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$", description="Hash SHA-256 del archivo, en hexadecimal")
-    version: str | None = Field(default=None, max_length=40, examples=["0.4.2"])
-    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{7,40}$")
-    branch: str | None = Field(default=None, max_length=100, examples=["main"])
+    size_bytes: int = Field(
+        gt=0, le=8 * 1024**3, description="Tamaño exacto del archivo en bytes", examples=[25]
+    )
+    sha256: str = Field(
+        pattern=r"^[0-9a-fA-F]{64}$",
+        description="Hash SHA-256 del archivo. En Windows: (Get-FileHash archivo -Algorithm SHA256).Hash",
+        examples=["bf3232c9303418699c907630a92a8798ef93776b21f72c89e173cb9ec7a8bc67"],
+    )
+    version: str | None = Field(default=None, max_length=40, examples=["0.1.0"])
+    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{7,40}$", examples=[None])
+    branch: str | None = Field(default=None, max_length=100, examples=[None])
 
     @field_validator("sha256", "commit_sha")
     @classmethod
