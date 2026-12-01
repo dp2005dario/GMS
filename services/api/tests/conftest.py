@@ -16,6 +16,7 @@ os.environ.setdefault(
     f"postgresql://gms_app:{os.environ['GMS_APP_DB_PASSWORD']}@localhost:5432/gms_test",
 )
 os.environ.setdefault("GMS_ENV", "dev")
+os.environ.setdefault("EVENTS_PUBLISHER", "false")
 os.environ.setdefault("OIDC_ISSUER", "http://keycloak.test/realms/gms")
 os.environ.setdefault("OIDC_AUDIENCE", "gms-api")
 

@@ -72,7 +72,7 @@ flowchart LR
 ```
 
 - **Multi-estudio real:** cada estudio está aislado a nivel de base de datos con Row Level Security.
-- **Orientado a eventos:** la API publica eventos con patrón *outbox* y los workers los consumen desde Redis Streams.
+- **Orientado a eventos:** cada acción se guarda junto a su evento en la misma transacción (*outbox*); un publicador los lleva a Redis Streams y la web los recibe al instante por Server-Sent Events.
 - **Resiliente:** si el servidor cae, los juegos siguen funcionando con la última configuración cacheada en el borde.
 - **Coste cero:** todo corre en hardware propio y en capas gratuitas sin posibilidad de cobro.
 

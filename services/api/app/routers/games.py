@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,7 +11,7 @@ from app.auth import require_role, studio_member
 from app.db import get_session
 from app.ids import uuid7
 from app.models import ENVIRONMENTS, Environment, Game, GamePlatform, Membership
-from app.schemas import GameCreate, GameOut, slugify
+from app.schemas import GameCreate, GameOut, GameUpdate, slugify
 
 router = APIRouter(prefix="/v1/studios/{studio_id}/games", tags=["Juegos"])
 
@@ -56,11 +57,48 @@ async def create_game(
 async def list_games(
     membership: Membership = Depends(studio_member),
     session: AsyncSession = Depends(get_session),
+    include_archived: bool = False,
 ) -> list[Game]:
-    result = await session.scalars(
-        select(Game).where(Game.studio_id == membership.studio_id).order_by(Game.created_at)
+    query = select(Game).where(Game.studio_id == membership.studio_id).order_by(Game.created_at)
+    if not include_archived:
+        query = query.where(Game.archived_at.is_(None))
+    return list(await session.scalars(query))
+
+
+@router.patch("/{game_id}", response_model=GameOut)
+async def update_game(
+    game_id: UUID,
+    body: GameUpdate,
+    membership: Membership = Depends(require_role("owner", "admin")),
+    session: AsyncSession = Depends(get_session),
+) -> Game:
+    """Renombra, archiva o restaura un juego. Archivar no borra nada: builds y crónica se conservan."""
+    game = await session.scalar(
+        select(Game).where(Game.id == game_id, Game.studio_id == membership.studio_id)
     )
-    return list(result)
+    if game is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Juego no encontrado")
+    actions: list[tuple[str, dict]] = []
+    if body.name and body.name != game.name:
+        actions.append(("game.renamed", {"from": game.name, "to": body.name}))
+        game.name = body.name
+    if body.archived is True and game.archived_at is None:
+        game.archived_at = datetime.now(UTC)
+        actions.append(("game.archived", {"name": game.name}))
+    elif body.archived is False and game.archived_at is not None:
+        game.archived_at = None
+        actions.append(("game.restored", {"name": game.name}))
+    for action, data in actions:
+        await audit.record(
+            session,
+            studio_id=game.studio_id,
+            actor_id=membership.user_id,
+            action=action,
+            resource_type="game",
+            resource_id=game.id,
+            data=data,
+        )
+    return game
 
 
 @router.get("/{game_id}", response_model=GameOut)

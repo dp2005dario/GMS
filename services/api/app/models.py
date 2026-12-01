@@ -52,6 +52,7 @@ class Game(Base):
     engine: Mapped[str | None] = mapped_column(String(20))
     repo_url: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     platforms: Mapped[list["GamePlatform"]] = relationship(lazy="selectin", order_by="GamePlatform.platform")
     environments: Mapped[list["Environment"]] = relationship(lazy="selectin", order_by="Environment.name")

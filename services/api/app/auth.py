@@ -107,3 +107,24 @@ def require_role(*roles: str):
         return membership
 
     return check
+
+
+async def member_from_token(token: str | None, studio_id: UUID) -> bool:
+    """Comprobación de pertenencia con su propia sesión corta (para streams de larga duración)."""
+    from app.db import get_sessionmaker
+
+    if not token:
+        raise unauthorized("Inicia sesión para continuar")
+    try:
+        claims = await decode_token(token)
+    except (jwt.PyJWTError, jwt.PyJWKClientError):
+        raise unauthorized("Sesión no válida o caducada") from None
+    async with get_sessionmaker()() as session, session.begin():
+        user = await session.scalar(select(User).where(User.external_id == claims["sub"]))
+        if user is None:
+            return False
+        await set_context(session, user_id=user.id, studio_id=studio_id)
+        membership = await session.scalar(
+            select(Membership).where(Membership.studio_id == studio_id, Membership.user_id == user.id)
+        )
+        return membership is not None

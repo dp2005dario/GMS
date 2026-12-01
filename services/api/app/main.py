@@ -1,10 +1,11 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
 import anyio
 from fastapi import Depends, FastAPI, Response
 
-from app import health, storage
+from app import events, health, storage
 from app.auth import current_user
 from app.config import settings
 from app.models import User
@@ -20,7 +21,12 @@ async def lifespan(_: FastAPI):
         await anyio.to_thread.run_sync(storage.get_storage().ensure_bucket)
     except Exception:  # noqa: BLE001 - la API arranca igual; /health avisará del almacenamiento
         log.warning("No se pudo preparar el bucket de almacenamiento", exc_info=True)
+    stop = asyncio.Event()
+    publisher = asyncio.create_task(events.run_publisher(stop)) if settings.events_publisher else None
     yield
+    stop.set()
+    if publisher:
+        await publisher
 
 
 app = FastAPI(
@@ -30,7 +36,7 @@ app = FastAPI(
         "Game Management System architected for Pipeline Integration of Upcoming Titles.\n\n"
         "Pulsa **Authorize** para iniciar sesión o crear una cuenta."
     ),
-    version="0.4.0",
+    version="0.5.0",
     swagger_ui_init_oauth={
         "clientId": settings.oidc_client_id,
         "usePkceWithAuthorizationCodeGrant": True,

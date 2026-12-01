@@ -5,7 +5,11 @@ import { api, type Game, type Me, type Studio } from "./api";
 import { currentUser, login, logout, userManager } from "./auth";
 import { BuildsPanel } from "./components/BuildsPanel";
 import { CommandPalette, type Command } from "./components/CommandPalette";
+import { ConfirmArchive, StudioSettings } from "./components/Dialogs";
 import { CreateGame, CreateStudio } from "./components/Forms";
+import { Toasts, useToasts } from "./components/Toasts";
+import { useStudioEvents } from "./events";
+import { PLATFORMS, type Platform } from "./platforms";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar, type Env } from "./components/Topbar";
 
@@ -57,6 +61,10 @@ function Studio() {
   const [online, setOnline] = useState<boolean | null>(null);
   const [palette, setPalette] = useState(false);
   const [newGame, setNewGame] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [archiving, setArchiving] = useState<Game | null>(null);
+  const [buildsVersion, setBuildsVersion] = useState(0);
+  const { toasts, push } = useToasts();
 
   const studio = studios?.find((s) => s.slug === studioSlug) ?? studios?.[0] ?? null;
   const game = games?.find((g) => g.slug === gameSlug) ?? games?.[0] ?? null;
@@ -91,6 +99,23 @@ function Studio() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Tiempo real: lo que pasa en el estudio (también desde la CLI o desde otro compañero) llega al instante.
+  useStudioEvents(studio?.id, (event) => {
+    const p = event.payload as { number?: number; platform?: Platform; name?: string };
+    if (event.resource_type === "build") {
+      setBuildsVersion((v) => v + 1);
+      if (event.type === "build.uploaded") push("stable", `Build #${p.number} subida y verificada`);
+      if (event.type === "build.rejected") push("problem", "Una build no pasó la verificación de tamaño");
+      if (event.type === "build.registered" && p.platform)
+        push("info", `Build #${p.number} registrada para ${PLATFORMS[p.platform].title}`);
+    }
+    if (event.resource_type === "game" && studio) {
+      api.games(studio.id).then(setGames);
+      if (event.type === "game.created") push("growing", `Nuevo juego: ${p.name}`);
+    }
+    if (event.type === "studio.updated") api.studios().then(setStudios);
+  });
+
   const changeEnv = (e: Env) => {
     setEnv(e);
     localStorageSet("gms.env", e);
@@ -101,6 +126,7 @@ function Studio() {
     () => [
       ...(games ?? []).map((g) => ({ id: g.id, label: g.name, hint: "Juego", run: () => openGame(g) })),
       { id: "new-game", label: "Conectar juego", hint: "Acción", run: () => setNewGame(true) },
+      { id: "settings", label: "Ajustes del estudio", hint: "Acción", run: () => setSettings(true) },
       ...(["dev", "qa", "prod"] as Env[]).map((e) => ({
         id: `env-${e}`,
         label: `Cambiar a ${e}`,
@@ -127,7 +153,10 @@ function Studio() {
         }}
       />
     );
-  else if (game) content = <BuildsPanel studio={studio} game={game} />;
+  else if (game)
+    content = (
+      <BuildsPanel studio={studio} game={game} refreshKey={buildsVersion} onArchive={() => setArchiving(game)} />
+    );
   else content = <Splash message="Cargando juegos…" inline />;
 
   return (
@@ -148,9 +177,37 @@ function Studio() {
         adding={newGame || (games !== null && games.length === 0)}
         onSelect={(g) => (setNewGame(false), openGame(g))}
         onNewGame={() => setNewGame(true)}
+        onSettings={() => setSettings(true)}
       />
       <main className="stage">{content}</main>
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+      {settings && studio && (
+        <StudioSettings
+          studio={studio}
+          onClose={() => setSettings(false)}
+          onSaved={(updated) => {
+            setStudios((current) => current?.map((s) => (s.id === updated.id ? updated : s)) ?? null);
+            setSettings(false);
+            push("stable", "Ajustes del estudio guardados");
+            navigate(`/${updated.slug}${game ? `/${game.slug}` : ""}`, { replace: true });
+          }}
+          onRestored={(g) => setGames((current) => [...(current ?? []), g])}
+        />
+      )}
+      {archiving && studio && (
+        <ConfirmArchive
+          game={archiving}
+          onClose={() => setArchiving(null)}
+          onConfirm={async () => {
+            await api.updateGame(studio.id, archiving.id, { archived: true });
+            setGames((current) => current?.filter((g) => g.id !== archiving.id) ?? null);
+            push("info", `${archiving.name} archivado`);
+            setArchiving(null);
+            navigate(`/${studio.slug}`);
+          }}
+        />
+      )}
+      <Toasts toasts={toasts} />
     </div>
   );
 }

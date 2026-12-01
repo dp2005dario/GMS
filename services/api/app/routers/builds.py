@@ -54,6 +54,10 @@ async def register_build(
 ) -> dict:
     # Bloquear el juego garantiza números de build correlativos aunque suban dos a la vez.
     game = await _game(session, membership.studio_id, game_id, lock=True)
+    if game.archived_at is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"{game.name} está archivado: restáuralo para subir builds"
+        )
     if body.platform not in {p.platform for p in game.platforms}:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"{game.name} no está configurado para {body.platform}"

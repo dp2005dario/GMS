@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type Build, type Game, type Studio } from "../api";
 import { humanBytes, relativeTime } from "../format";
 import { PLATFORMS, PLATFORM_ORDER, type Platform } from "../platforms";
-import { CopyIcon, DownloadIcon } from "./Icons";
+import { CopyIcon, DownloadIcon, MoreIcon } from "./Icons";
 import { PlatformChip, PlatformLogo } from "./PlatformLogo";
 
 const STATUS: Record<Build["status"], { label: string; tone: string }> = {
@@ -12,8 +12,12 @@ const STATUS: Record<Build["status"], { label: string; tone: string }> = {
   failed: { label: "Fallida", tone: "problem" },
 };
 
-export function BuildsPanel({ studio, game }: { studio: Studio; game: Game }) {
+type Props = { studio: Studio; game: Game; refreshKey: number; onArchive: () => void };
+
+export function BuildsPanel({ studio, game, refreshKey, onArchive }: Props) {
   const [builds, setBuilds] = useState<Build[] | null>(null);
+  const [menu, setMenu] = useState(false);
+  const canManage = studio.role === "owner" || studio.role === "admin";
   const [error, setError] = useState<string | null>(null);
   const [platform, setPlatform] = useState<Platform | "all">("all");
 
@@ -24,14 +28,16 @@ export function BuildsPanel({ studio, game }: { studio: Studio; game: Game }) {
         .builds(studio.id, game.id)
         .then((b) => alive && (setBuilds(b), setError(null)))
         .catch((e) => alive && setError(e.message));
-    setBuilds(null);
     load();
-    const timer = window.setInterval(load, 10_000); // las builds subidas desde la CLI aparecen solas
+    // Los eventos en tiempo real recargan al instante; esto es solo una red de seguridad.
+    const timer = window.setInterval(load, 30_000);
     return () => {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [studio.id, game.id]);
+  }, [studio.id, game.id, refreshKey]);
+
+  useEffect(() => setBuilds(null), [game.id]);
 
   const visible = useMemo(
     () => (builds ?? []).filter((b) => platform === "all" || b.platform === platform),
@@ -54,6 +60,7 @@ export function BuildsPanel({ studio, game }: { studio: Studio; game: Game }) {
             {builds ? `${builds.length} builds · ${uploaded} subidas` : "Cargando builds…"}
           </p>
         </div>
+        <div className="header-actions">
         <div className="platform-tabs" role="tablist" aria-label="Plataforma">
           <button className={platform === "all" ? "active" : ""} onClick={() => setPlatform("all")}>
             Todas
@@ -64,6 +71,26 @@ export function BuildsPanel({ studio, game }: { studio: Studio; game: Game }) {
               {PLATFORMS[p].title}
             </button>
           ))}
+        </div>
+        {canManage && (
+          <div className="more">
+            <button className="icon-button" aria-label="Más acciones" onClick={() => setMenu((v) => !v)}>
+              <MoreIcon />
+            </button>
+            {menu && (
+              <div className="menu menu-right" onMouseLeave={() => setMenu(false)}>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    onArchive();
+                  }}
+                >
+                  Archivar juego
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         </div>
       </div>
 
@@ -138,7 +165,7 @@ function EmptyBuilds({ game }: { game: Game }) {
           <CopyIcon /> {copied ? "Copiado" : "Copiar"}
         </button>
       </pre>
-      <p className="muted">Aparecerá aquí en unos segundos, sin recargar.</p>
+      <p className="muted">Aparecerá aquí al instante, sin recargar.</p>
     </div>
   );
 }

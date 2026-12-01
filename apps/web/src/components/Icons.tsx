@@ -55,3 +55,10 @@ export const PulseIcon = ({ size = 14 }: Props) => (
     <path d="M3 12h4l2-5 4 10 2-5h6" />
   </svg>
 );
+export const MoreIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <circle cx="5" cy="12" r="1" />
+    <circle cx="12" cy="12" r="1" />
+    <circle cx="19" cy="12" r="1" />
+  </svg>
+);

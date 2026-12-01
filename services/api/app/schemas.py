@@ -26,7 +26,13 @@ class StudioCreate(BaseModel):
 
 
 class StudioUpdate(BaseModel):
-    name: str = Field(min_length=2, max_length=80, examples=["Estudio Cronos"])
+    name: str | None = Field(default=None, min_length=2, max_length=80, examples=["Estudio Cronos"])
+    slug: str | None = Field(
+        default=None,
+        pattern=SLUG,
+        examples=["estudio-cronos"],
+        description="Cambia la dirección del estudio. Los enlaces antiguos dejarán de funcionar.",
+    )
 
 
 class StudioOut(BaseModel):
@@ -53,6 +59,13 @@ class GameCreate(BaseModel):
         return sorted(set(value))
 
 
+class GameUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80, examples=["Ecos del Vacío"])
+    archived: bool | None = Field(
+        default=None, description="true para archivar (deja de verse, nada se borra); false para restaurar"
+    )
+
+
 class EnvironmentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -68,6 +81,7 @@ class GameOut(BaseModel):
     engine: str | None
     repo_url: str | None
     created_at: datetime
+    archived_at: datetime | None = None
     platforms: list[str]
     environments: list[EnvironmentOut]
 

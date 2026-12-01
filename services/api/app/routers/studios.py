@@ -1,10 +1,14 @@
+import json
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import audit
-from app.auth import current_user, require_role, studio_member
+from app import audit, events
+from app.auth import current_user, member_from_token, oauth2, require_role, studio_member
 from app.db import get_session, set_context
 from app.ids import uuid7
 from app.models import AuditEntry, Membership, Studio, User
@@ -62,23 +66,36 @@ async def list_my_studios(
 
 
 @router.patch("/{studio_id}", response_model=StudioOut)
-async def rename_studio(
+async def update_studio(
     body: StudioUpdate,
     membership: Membership = Depends(require_role("owner", "admin")),
     session: AsyncSession = Depends(get_session),
 ) -> StudioOut:
-    """Cambia el nombre visible. El identificador (slug) no cambia: lo usan enlaces y gms.yaml."""
+    """Cambia el nombre visible o el identificador. Los gms.yaml no se rompen: guardan el id."""
     studio = await session.get(Studio, membership.studio_id)
-    previous = studio.name
-    studio.name = body.name
+    changes: dict[str, dict[str, str]] = {}
+    if body.name and body.name != studio.name:
+        changes["name"] = {"from": studio.name, "to": body.name}
+        studio.name = body.name
+    if body.slug and body.slug != studio.slug:
+        changes["slug"] = {"from": studio.slug, "to": body.slug}
+        studio.slug = body.slug
+    if not changes:
+        return StudioOut.model_validate(studio).model_copy(update={"role": membership.role})
+    try:
+        await session.flush()
+    except IntegrityError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"El identificador «{body.slug}» ya está en uso"
+        ) from None
     await audit.record(
         session,
         studio_id=studio.id,
         actor_id=membership.user_id,
-        action="studio.renamed",
+        action="studio.updated",
         resource_type="studio",
         resource_id=studio.id,
-        data={"from": previous, "to": body.name},
+        data=changes,
     )
     return StudioOut.model_validate(studio).model_copy(update={"role": membership.role})
 
@@ -104,3 +121,21 @@ async def verify_audit(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     return await audit.verify_chain(session, membership.studio_id)
+
+
+@router.get("/{studio_id}/events", response_class=StreamingResponse)
+async def studio_events(studio_id: UUID, token: str | None = Depends(oauth2)) -> StreamingResponse:
+    """Eventos del estudio en tiempo real (Server-Sent Events): builds, juegos, cambios…"""
+    if not await member_from_token(token, studio_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudio no encontrado")
+
+    async def stream():
+        yield "retry: 3000\n\n"
+        async for event in events.stream_for_studio(studio_id):
+            if event["type"] == "ping":
+                yield ": ping\n\n"  # mantiene viva la conexión a través de proxies
+            else:
+                yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)

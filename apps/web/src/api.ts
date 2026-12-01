@@ -11,6 +11,7 @@ export type Game = {
   engine: string | null;
   platforms: Platform[];
   environments: Environment[];
+  archived_at: string | null;
 };
 export type Build = {
   id: string;
@@ -61,7 +62,12 @@ export const api = {
   health: () => request<Health>("GET", "/health"),
   studios: () => request<Studio[]>("GET", "/v1/studios"),
   createStudio: (name: string) => request<Studio>("POST", "/v1/studios", { name }),
-  games: (studioId: string) => request<Game[]>("GET", `/v1/studios/${studioId}/games`),
+  games: (studioId: string, includeArchived = false) =>
+    request<Game[]>("GET", `/v1/studios/${studioId}/games${includeArchived ? "?include_archived=true" : ""}`),
+  updateStudio: (studioId: string, body: { name?: string; slug?: string }) =>
+    request<Studio>("PATCH", `/v1/studios/${studioId}`, body),
+  updateGame: (studioId: string, gameId: string, body: { name?: string; archived?: boolean }) =>
+    request<Game>("PATCH", `/v1/studios/${studioId}/games/${gameId}`, body),
   createGame: (studioId: string, body: { name: string; engine?: string; platforms: Platform[] }) =>
     request<Game>("POST", `/v1/studios/${studioId}/games`, body),
   builds: (studioId: string, gameId: string) =>

@@ -88,6 +88,16 @@ async def record(
     )
     session.add(entry)
     await session.flush()
+    from app import events  # import local: events no depende de audit
+
+    await events.emit(
+        session,
+        studio_id=studio_id,
+        event_type=action,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        payload={**data, "actor_id": str(actor_id) if actor_id else None, "seq": seq},
+    )
     return entry
 
 

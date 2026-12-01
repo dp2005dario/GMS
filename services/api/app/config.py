@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     storage_secret_key: str = "gmsadmin"
     storage_bucket: str = "gms"
     upload_url_ttl_s: int = 900
+    # Publicador de eventos outbox → Redis (se desactiva en los tests)
+    events_publisher: bool = True
     check_timeout_s: float = 2.0
 
     # Keycloak (OpenID Connect)

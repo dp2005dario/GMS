@@ -9,9 +9,10 @@ type Props = {
   adding: boolean;
   onSelect: (game: Game) => void;
   onNewGame: () => void;
+  onSettings: () => void;
 };
 
-export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame }: Props) {
+export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame, onSettings }: Props) {
   return (
     <nav className="sidebar" aria-label="Juegos">
       <div className="sidebar-games">
@@ -47,7 +48,7 @@ export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame
             {online === null ? "…" : online ? "Online" : "Sin conexión"}
           </span>
         </div>
-        <button className="icon-button" aria-label="Ajustes del estudio" title="Ajustes del estudio">
+        <button className="icon-button" aria-label="Ajustes del estudio" title="Ajustes del estudio" onClick={onSettings}>
           <GearIcon />
         </button>
       </div>
