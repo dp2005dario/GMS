@@ -1,0 +1,139 @@
+<div align="center">
+
+# GMS · Game Management System
+
+### *architected for Pipeline Integration of Upcoming Titles*
+
+**Del primer commit al jugador.**
+La plataforma que conecta la producción de un estudio de videojuegos (builds, QA, assets) con el juego en vivo (LiveOps, telemetría, jugadores).
+
+!\[Steam](https://img.shields.io/badge/Steam-000000?style=for-the-badge\&logo=steam\&logoColor=white)
+!\[PlayStation](https://img.shields.io/badge/PlayStation-0070D1?style=for-the-badge\&logo=playstation\&logoColor=white)
+!\[Nintendo Switch](https://img.shields.io/badge/Nintendo\_Switch-E60012?style=for-the-badge\&logo=nintendoswitch\&logoColor=white)
+!\[Web](https://img.shields.io/badge/Web-8B7BFF?style=for-the-badge\&logo=googlechrome\&logoColor=white)
+
+!\[Python](https://img.shields.io/badge/Python-FastAPI-3776AB?logo=python\&logoColor=white)
+!\[Go](https://img.shields.io/badge/Go-00ADD8?logo=go\&logoColor=white)
+!\[TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript\&logoColor=white)
+!\[PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql\&logoColor=white)
+!\[Redis](https://img.shields.io/badge/Redis\_Streams-DC382D?logo=redis\&logoColor=white)
+!\[Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker\&logoColor=white)
+!\[Cloudflare](https://img.shields.io/badge/Cloudflare-F38020?logo=cloudflare\&logoColor=white)
+
+</div>
+
+\---
+
+## ¿Qué es GMS?
+
+Cada vez que un estudio empieza un juego nuevo, vuelve a montar lo mismo: dónde se guardan las builds, cómo se prueban, cómo se despliegan en cada plataforma, cómo se cambian valores del juego en vivo y cómo se sabe qué está pasando con los jugadores.
+
+**GMS es el plano de control que lo resuelve una vez para todos los juegos.** Un juego nuevo se conecta con un comando (`gms init`) y desde ese momento tiene versiones, despliegues, datos y servidores ya resueltos.
+
+## Lo que hace
+
+|Pantalla|Qué resuelve|
+|-|-|
+|🗺️ **Mapa del estudio**|Todos los juegos como un terreno 3D vivo. Una grieta es un error; la IA rastrea su causa hasta el commit exacto|
+|⚛️ **Pipeline de builds**|Cada paso es un reactor: se calienta si va lento, se agrieta si falla, y un detective de errores explica por qué|
+|🎛️ **LiveOps**|Cambia valores del juego en vivo y ve el efecto al instante en un holograma; doble llave, interruptor de emergencia y duelos A/B|
+|⏪ **Time-Travel QA**|Congela el instante exacto de un bug y lo reproduce en tu PC con `gms reproduce`, fotograma a fotograma|
+|🌊 **Despliegues**|Un delta de versiones por plataforma, con canary, rollback automático y dique de certificación para consolas|
+|🌃 **Telemetría**|Una ciudad viva donde cada ventana es un jugador; pruebas de carga de 10.000 jugadores simulados|
+|🏛️ **Assets**|Un museo nocturno para revisar modelos 3D con presupuesto por plataforma y optimización automática|
+|📐 **Conectar un juego**|Un plano que se dibuja mientras GMS crea toda la infraestructura del juego|
+|🏢 **Equipo**|Permisos, pases de freelance con caducidad y una crónica de auditoría encadenada con hashes|
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    subgraph Cloudflare
+        WEB\[Web · React + Three.js]
+        EDGE\[Edge Workers<br/>caché de LiveOps]
+    end
+    subgraph PC\["Servidor propio · Docker"]
+        CADDY\[Caddy]
+        API\[API · Python FastAPI]
+        INGEST\[Ingesta · Go]
+        WORKERS\[Workers<br/>IA · assets · canary]
+        PG\[(PostgreSQL)]
+        REDIS\[(Redis Streams)]
+        S3\[(Almacenamiento S3)]
+        KC\[Keycloak]
+    end
+    GAME\[Juego + SDK] --> EDGE
+    WEB --> EDGE
+    EDGE -- Cloudflare Tunnel --> CADDY
+    CADDY --> API \& INGEST \& KC
+    API --> PG \& REDIS \& S3
+    INGEST --> REDIS
+    REDIS --> WORKERS
+    CLI\[CLI gms · Go] --> API
+```
+
+* **Multi-estudio real:** cada estudio está aislado a nivel de base de datos con Row Level Security.
+* **Orientado a eventos:** la API publica eventos con patrón *outbox* y los workers los consumen desde Redis Streams.
+* **Resiliente:** si el servidor cae, los juegos siguen funcionando con la última configuración cacheada en el borde.
+* **Coste cero:** todo corre en hardware propio y en capas gratuitas sin posibilidad de cobro.
+
+Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
+
+## Estado
+
+|Fase|Estado|
+|-|-|
+|0 · Cimientos|🟢 En curso|
+|1 · Núcleo: estudios, juegos, builds, crónica|⚪ Pendiente|
+|2 · Demo viva: minijuego + LiveOps|⚪ Pendiente|
+|3 · QA y telemetría|⚪ Pendiente|
+|4 · Despliegues: canary y rollback|⚪ Pendiente|
+|5 · Assets, equipo y portada|⚪ Pendiente|
+|6 · Visualizaciones 3D|⚪ Pendiente|
+
+## Arrancar en local
+
+Requisitos: [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+```bash
+git clone https://github.com/dp2005dario/gms.git
+cd gms/infra
+cp .env.example .env      # cambia las contraseñas
+docker compose up -d --build
+```
+
+|Servicio|URL|
+|-|-|
+|Estado de la API|http://localhost:8090/api/health|
+|Documentación de la API|http://localhost:8090/api/docs|
+|Keycloak|http://localhost:8090/auth|
+|Consola de almacenamiento|http://localhost:9001|
+
+## Estructura
+
+```
+apps/        web y portada (TypeScript)
+edge/        Cloudflare Workers
+services/    api (Python) · ingest (Go) · workers
+cli/         CLI gms (Go)
+sdk/         SDK para los juegos
+infra/       docker-compose, Caddy, PostgreSQL
+docs/adr/    decisiones de arquitectura
+```
+
+## Tests
+
+```bash
+cd services/api
+pip install -e ".\[dev]"
+pytest
+```
+
+\---
+
+<div align="center">
+
+Proyecto personal de portfolio. Steam, PlayStation y Nintendo Switch son marcas de sus respectivos propietarios; GMS no está afiliado a ellos.
+
+</div>
+

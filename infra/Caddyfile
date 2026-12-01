@@ -1,0 +1,11 @@
+:80 {
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+	handle /auth/* {
+		reverse_proxy keycloak:8080
+	}
+	handle {
+		respond "GMS · Game Management System" 200
+	}
+}
