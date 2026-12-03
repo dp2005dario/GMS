@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Sfx } from "../shared/sfx";
-import type { LiveGame } from "../shared/types";
+import { Recorder, ReplayPlayer, q, type Replay } from "../shared/replay";
+import { PERF_EVERY_S, type BugCapture, type GameHandle, type LiveGame } from "../shared/types";
 import { DungeonRenderer } from "./render";
 import { DUNGEON_DEFAULTS, Dungeon, STEP, type DungeonConfig, type HeroInput } from "./sim";
 
@@ -22,9 +23,12 @@ type Hud = {
   banner: string | null;
   dead: boolean;
   enemies: number;
+  god: boolean;
 };
 
-export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) {
+export function DungeonGame({ config, seed, preview, replay, onHandle, onEvent }: LiveGame<DungeonConfig>) {
+  const eventRef = useRef(onEvent);
+  eventRef.current = onEvent;
   const canvas = useRef<HTMLCanvasElement>(null);
   const configRef = useRef(config);
   configRef.current = config;
@@ -33,7 +37,19 @@ export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) 
   const [hud, setHud] = useState<Hud | null>(null);
 
   useEffect(() => {
-    const game = new Dungeon(seed, { ...DUNGEON_DEFAULTS, ...configRef.current });
+    const player = replay
+      ? new ReplayPlayer(replay as Replay<HeroInput, DungeonConfig>, Dungeon.restore, STEP)
+      : null;
+    let game = player ? player.sim : new Dungeon(seed, { ...DUNGEON_DEFAULTS, ...configRef.current });
+    const recorder = new Recorder<HeroInput, DungeonConfig>("dungeon", seed);
+    let captures: ((c: BugCapture) => void)[] = [];
+    let fps = 60;
+    let perfClock = 0;
+    const handle: GameHandle = {
+      capture: () => new Promise((resolve) => captures.push(resolve)),
+      player: player as GameHandle["player"],
+    };
+    onHandle?.(handle);
     const renderer = new DungeonRenderer(canvas.current!);
     const keys = new Set<string>();
     let mouseDown = false;
@@ -57,7 +73,10 @@ export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) 
 
     // La cámara mira desde el sur: «arriba» en pantalla es -z en el mundo
     const input = (): HeroInput => {
-      if (preview || performance.now() - lastInput > 5000) return game.autopilot();
+      if (preview || performance.now() - lastInput > 5000) {
+        const auto = game.autopilot();
+        return { ...auto, x: q(auto.x), z: q(auto.z) };
+      }
       const has = (...k: string[]) => k.some((x) => keys.has(x));
       return {
         x: (has("d", "arrowright") ? 1 : 0) - (has("a", "arrowleft") ? 1 : 0),
@@ -74,12 +93,37 @@ export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) 
     const loop = (now: number) => {
       const dt = Math.min((now - previous) / 1000, 0.1);
       previous = now;
-      accumulator += dt;
-      game.config = { ...DUNGEON_DEFAULTS, ...configRef.current };
-      while (accumulator >= STEP) {
-        game.step(input());
-        accumulator -= STEP;
-        for (const ev of game.events) {
+      fps = fps * 0.95 + (dt > 0 ? 1 / dt : 60) * 0.05;
+      const frames: string[][] = [];
+      if (player) {
+        // Repetición: la entrada y la configuración salen de la grabación, no del teclado ni de GMS
+        const before = player.sim.frame;
+        player.advance(dt);
+        game = player.sim;
+        if (game.frame === before + 1) frames.push(game.events);
+      } else {
+        accumulator += dt;
+        game.config = { ...DUNGEON_DEFAULTS, ...configRef.current };
+        while (accumulator >= STEP) {
+          const next = input();
+          recorder.beforeStep(game, next);
+          game.step(next);
+          accumulator -= STEP;
+          frames.push(game.events);
+          for (const ev of game.events) {
+            if (ev === "wave" || ev === "boss") eventRef.current?.("wave", game.wave, { boss: ev === "boss" });
+            if (ev === "hero-dead") eventRef.current?.("death", game.wave);
+            if (ev === "boss-dead") eventRef.current?.("boss_defeated", game.wave);
+          }
+        }
+        perfClock += dt;
+        if (perfClock >= PERF_EVERY_S) {
+          perfClock = 0;
+          eventRef.current?.("perf", Math.round(fps * 10) / 10);
+        }
+      }
+      for (const events of frames) {
+        for (const ev of events) {
           const s = sfx.current;
           if (ev.startsWith("swing")) s.whoosh(ev === "swing2" ? 0.8 : 1.1);
           if (ev === "hit") s.thump(1.2, 0.25);
@@ -103,6 +147,17 @@ export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) 
         }
       }
       renderer.draw(game, dt, now / 1000);
+      if (captures.length > 0) {
+        // Justo después de dibujar: el lienzo WebGL todavía conserva la imagen de este fotograma
+        const pending = captures;
+        captures = [];
+        const shot = player ? null : recorder.export(game);
+        canvas.current!.toBlob(
+          (blob) => pending.forEach((resolve) => resolve({ replay: shot, screenshot: blob, fps: Math.round(fps) })),
+          "image/jpeg",
+          0.85,
+        );
+      }
       if (now - lastHud > 70) {
         lastHud = now;
         const boss = game.boss;
@@ -115,6 +170,7 @@ export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) 
           banner: banner && now < banner.until ? banner.text : null,
           dead: game.hero.state === "dead",
           enemies: game.enemies.filter((e) => e.state !== "dead").length,
+          god: game.config.god_mode,
         });
       }
       raf = requestAnimationFrame(loop);
@@ -122,6 +178,7 @@ export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) 
     renderer.ready.then(() => (raf = requestAnimationFrame(loop)));
 
     return () => {
+      onHandle?.(null);
       cancelAnimationFrame(raf);
       renderer.dispose();
       sfx.current.dispose();
@@ -130,7 +187,8 @@ export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) 
       window.removeEventListener("mouseup", mup);
       window.removeEventListener("resize", onResize);
     };
-  }, [seed, preview]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed, preview, replay]);
 
   return (
     <div className="crypt">
@@ -144,9 +202,9 @@ export function DungeonGame({ config, seed, preview }: LiveGame<DungeonConfig>) 
             <div className="crypt-portrait">⚔</div>
             <div className="crypt-hero-info">
               <strong>Caballero</strong>
-              <div className={`crypt-hp ${config.god_mode ? "god" : ""}`}>
+              <div className={`crypt-hp ${hud.god ? "god" : ""}`}>
                 <span style={{ width: `${hud.hp}%` }} />
-                <label>{config.god_mode ? "MODO DIOS" : `${Math.ceil(hud.hp)} / 100`}</label>
+                <label>{hud.god ? "MODO DIOS" : `${Math.ceil(hud.hp)} / 100`}</label>
               </div>
             </div>
           </div>

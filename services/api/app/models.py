@@ -158,3 +158,27 @@ class ConfigVersion(Base):
     reviewed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BugReport(Base):
+    __tablename__ = "bug_reports"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
+    environment_id: Mapped[UUID] = mapped_column(ForeignKey("environments.id"))
+    number: Mapped[int]
+    title: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(String(2000))
+    severity: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(10), default="open")
+    reporter: Mapped[str | None] = mapped_column(String(60))
+    config_version: Mapped[int | None]
+    game_kind: Mapped[str | None] = mapped_column(String(20))
+    frames: Mapped[int]
+    replay_key: Mapped[str] = mapped_column(String(300))
+    replay_hash: Mapped[str] = mapped_column(String(16))
+    screenshot_key: Mapped[str | None] = mapped_column(String(300))
+    client: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))

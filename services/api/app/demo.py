@@ -7,16 +7,22 @@
 """
 
 import asyncio
+import gzip
 import hashlib
+import json
 import logging
+import math
+import random
 import time
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from pathlib import Path
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import anyio
 import jwt
+import redis.asyncio as redis
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -27,6 +33,7 @@ from app.config import settings
 from app.db import sa_url, set_context
 from app.ids import uuid7
 from app.models import (
+    BugReport,
     Build,
     ConfigParameter,
     ConfigVersion,
@@ -53,6 +60,46 @@ TEAM = [
     ("marcos@demo.gms", "Marcos Vidal", "developer"),
     ("elena@demo.gms", "Elena Ruiz", "qa"),
 ]
+
+# Bugs de ejemplo. Sus repeticiones se generaron con las simulaciones reales de las demos
+# (apps/web/src/games/shared/demo-replays.gen.test.ts), así que se reproducen y verifican de verdad.
+REPLAYS = Path(__file__).parent / "demo_replays"
+BUGS = {
+    "circuito-cronos": [
+        (
+            "racing-rival",
+            "Un rival atraviesa a otro en la recta de meta",
+            "En la salida, dos rivales se solapan un instante en vez de chocar. Pasa en la primera vuelta.",
+            "medium",
+            "elena@demo.gms",
+            "qa",
+            None,
+            20,
+        ),
+        (
+            "racing-turbo",
+            "Con turbo infinito y 300 km/h el coche no entra en las curvas",
+            "Al activar el turbo infinito en caliente, el coche del jugador se va contra el muro en cada curva.",
+            "high",
+            "marcos@demo.gms",
+            "prod",
+            2,
+            5,
+        ),
+    ],
+    "cripta-cronos": [
+        (
+            "dungeon-boss",
+            "El Rey Esqueleto golpea a través de un pilar",
+            "El golpe en el suelo del jefe me alcanza aunque estoy detrás del pilar del noreste.",
+            "critical",
+            "elena@demo.gms",
+            "qa",
+            None,
+            3,
+        ),
+    ],
+}
 
 RACING = [
     ("top_speed", "Velocidad máxima", "km/h", 120, 360, 180, 260, 220),
@@ -126,6 +173,7 @@ async def reset(session: AsyncSession) -> None:
         "config_parameters",
         "api_keys",
         "builds",
+        "bug_reports",
         "environments",
         "game_platforms",
         "games",
@@ -333,17 +381,77 @@ async def seed(session: AsyncSession) -> UUID:
             resource_id=pending.id,
             data={"game": slug, "env": "prod", "number": 3},
         )
+        await _seed_bugs(session, studio.id, game, envs, team, storage, now)
     return studio.id
+
+
+async def _seed_bugs(session, studio_id, game, envs, team, storage, now) -> None:
+    for number, (fixture, title, description, severity, email, env, version, hours) in enumerate(
+        BUGS.get(game.slug, []), start=1
+    ):
+        content = gzip.decompress((REPLAYS / f"{fixture}.json.gz").read_bytes())
+        replay = json.loads(content)
+        key = f"studios/{studio_id}/games/{game.id}/reports/{number}-demo/replay.json"
+        try:
+            await anyio.to_thread.run_sync(storage.put_object, key, content, "application/json")
+        except Exception:  # noqa: BLE001 - sin almacenamiento la demo funciona igual (sin repetición)
+            log.warning("No se pudo subir la repetición de demo", exc_info=True)
+        name = next(n for e, n, _ in TEAM if e == email)
+        report = BugReport(
+            studio_id=studio_id,
+            game_id=game.id,
+            environment_id=envs[env].id,
+            number=number,
+            title=title,
+            description=description,
+            severity=severity,
+            reporter=name,
+            config_version=version,
+            game_kind=replay["game"],
+            frames=replay["endFrame"] - replay["startFrame"],
+            replay_key=key,
+            replay_hash=replay["finalHash"],
+            client={"browser": "Chrome 142 · Windows", "viewport": "1920×1080", "fps": 60},
+            created_at=now - timedelta(hours=hours),
+        )
+        session.add(report)
+        await session.flush()
+        await audit.record(
+            session,
+            studio_id=studio_id,
+            actor_id=None,
+            action="bug.reported",
+            resource_type="bug_report",
+            resource_id=report.id,
+            data={"game_id": str(game.id), "number": number, "title": title, "severity": severity, "env": env},
+        )
 
 
 def _round(d: dict) -> dict:
     return {k: (round(v, 2) if isinstance(v, float) else _round(v) if isinstance(v, dict) else v) for k, v in d.items()}
 
 
+def _fixture_hashes() -> set[str]:
+    return {
+        json.loads(gzip.decompress((REPLAYS / f"{bug[0]}.json.gz").read_bytes()))["finalHash"]
+        for bugs in BUGS.values()
+        for bug in bugs
+    }
+
+
+async def _replays_current(session: AsyncSession) -> bool:
+    stored = await session.scalars(
+        select(BugReport.replay_hash).join(Studio, Studio.id == BugReport.studio_id).where(Studio.slug == DEMO_SLUG)
+    )
+    return _fixture_hashes() <= set(stored)
+
+
 async def ensure_seeded(force: bool = False) -> None:
     async with _system_sessionmaker()() as session, session.begin():
-        exists = await session.scalar(select(Studio.id).where(Studio.slug == DEMO_SLUG))
-        if exists and not force:
+        created = await session.scalar(select(Studio.created_at).where(Studio.slug == DEMO_SLUG))
+        # Si el PC estaba apagado a las 04:00, el restablecimiento se hace al arrancar.
+        # También si las repeticiones de ejemplo cambiaron (nueva versión de la física de las demos).
+        if created and not force and created >= last_reset_boundary() and await _replays_current(session):
             return
         await reset(session)
         await session.flush()
@@ -395,6 +503,82 @@ async def approve_visitor_proposals() -> int:
     return approved
 
 
+class PlayerSimulator:
+    """Jugadores simulados de la demo: envían telemetría por el mismo camino que un juego real
+    (flujo de Redis → agregador en Go), así la pestaña Telemetría de la demo nunca está vacía.
+    La cantidad sigue una curva diaria (más jugadores por la tarde-noche en Madrid)."""
+
+    def __init__(self) -> None:
+        self.client = redis.from_url(settings.redis_url)
+        self.rng = random.Random()
+        self.sessions: dict[str, list[str]] = {}
+        self.games: list[tuple[str, str, str]] | None = None  # (estudio, juego, tipo)
+
+    def target(self, now: datetime) -> int:
+        hour = now.astimezone(ZoneInfo("Europe/Madrid")).hour + now.minute / 60
+        return int(70 + 55 * math.sin((hour - 13) / 24 * 2 * math.pi) + self.rng.uniform(-6, 6))
+
+    async def _load_games(self) -> None:
+        async with _system_sessionmaker()() as session:
+            rows = await session.execute(
+                select(Game.studio_id, Game.id, Game.slug).join(Studio).where(Studio.slug == DEMO_SLUG)
+            )
+            self.games = [(str(s), str(g), "dungeon" if "cripta" in slug else "racing") for s, g, slug in rows]
+
+    async def tick(self) -> int:
+        """Una ronda (cada ~10 s): cada jugador simulado envía su rendimiento y lo que le ha pasado."""
+        if not self.games:
+            await self._load_games()
+        now = datetime.now(UTC)
+        sent = 0
+        async with self.client.pipeline(transaction=False) as pipe:
+            for studio_id, game_id, kind in self.games or []:
+                pool = self.sessions.setdefault(game_id, [])
+                want = self.target(now) // (1 if kind == "racing" else 2)
+                events: list[tuple[str, str, str | None]] = []
+                while len(pool) < want:  # entran jugadores
+                    pool.append(uuid7().hex)
+                    events.append((pool[-1], "session_start", None))
+                while len(pool) > want:  # salen jugadores
+                    events.append((pool.pop(self.rng.randrange(len(pool))), "session_end", None))
+                for session_id in pool:
+                    slow = self.rng.random() < 0.07
+                    fps = self.rng.uniform(24, 45) if slow else self.rng.uniform(56, 60)
+                    events.append((session_id, "perf", f"{fps:.1f}"))
+                    roll = self.rng.random()
+                    if kind == "racing":
+                        if roll < 0.25:
+                            events.append((session_id, "lap", str(self.rng.randint(1, 3))))
+                        elif roll < 0.33:
+                            events.append((session_id, "wall_hit", None))
+                        elif roll < 0.36:
+                            events.append((session_id, "race_finish", str(self.rng.randint(1, 7))))
+                    elif roll < 0.12:
+                        events.append((session_id, "wave", str(self.rng.randint(1, 9))))
+                    elif roll < 0.17:
+                        events.append((session_id, "death", str(self.rng.randint(1, 9))))
+                    elif roll < 0.19:
+                        events.append((session_id, "boss_defeated", str(self.rng.choice([3, 6, 9]))))
+                for session_id, kind_name, value in events:
+                    fields = {"s": studio_id, "g": game_id, "e": "prod", "sess": session_id, "t": kind_name}
+                    if value is not None:
+                        fields["v"] = value
+                    pipe.xadd("gms:telemetry", fields, maxlen=1_000_000, approximate=True)
+                sent += len(events)
+            await pipe.execute()
+        return sent
+
+
+def last_reset_boundary(now: datetime | None = None) -> datetime:
+    """Las 04:00 (Madrid) más recientes: la demo debe ser posterior a ese momento."""
+    tz = ZoneInfo("Europe/Madrid")
+    local = (now or datetime.now(UTC)).astimezone(tz)
+    boundary = local.replace(hour=4, minute=0, second=0, microsecond=0)
+    if boundary > local:
+        boundary -= timedelta(days=1)
+    return boundary
+
+
 def seconds_until_reset(now: datetime | None = None) -> float:
     tz = ZoneInfo("Europe/Madrid")
     now = (now or datetime.now(UTC)).astimezone(tz)
@@ -410,12 +594,23 @@ async def run(stop: asyncio.Event) -> None:
         await ensure_seeded()
     except Exception:  # noqa: BLE001
         log.warning("No se pudo preparar el estudio de demo", exc_info=True)
-    next_reset = time.monotonic() + seconds_until_reset()
+    # Reloj de pared (no monotónico): si el PC se suspende, al despertar se ve que ya pasó la hora
+    next_reset = datetime.now(UTC) + timedelta(seconds=seconds_until_reset())
+    players = PlayerSimulator() if settings.demo_players else None
+    next_players = datetime.now(UTC)
     while not stop.is_set():
         try:
-            if time.monotonic() >= next_reset:
+            if datetime.now(UTC) >= next_reset:
                 await ensure_seeded(force=True)
-                next_reset = time.monotonic() + seconds_until_reset()
+                next_reset = datetime.now(UTC) + timedelta(seconds=seconds_until_reset())
+                if players:
+                    players.games = None  # los juegos de la demo tienen IDs nuevos
+            if players and datetime.now(UTC) >= next_players:
+                next_players = datetime.now(UTC) + timedelta(seconds=10)
+                try:
+                    await players.tick()
+                except redis.RedisError:
+                    log.debug("Sin Redis: la demo sigue sin jugadores simulados")
             await approve_visitor_proposals()
         except Exception:  # noqa: BLE001
             log.warning("Tarea de la demo: reintento", exc_info=True)

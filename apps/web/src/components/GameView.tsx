@@ -5,7 +5,7 @@ import type { Game, Studio } from "../api";
 import { MoreIcon } from "./Icons";
 import { PlatformLogo } from "./PlatformLogo";
 
-export type GameTab = "builds" | "liveops";
+export type GameTab = "builds" | "liveops" | "qa" | "telemetry";
 
 /** Cabecera común de un juego: tarjeta de título, pestañas y acciones. */
 export function GameView({
@@ -42,6 +42,12 @@ export function GameView({
           </Link>
           <Link className={tab === "liveops" ? "active" : ""} to={`${base}/liveops`}>
             LiveOps
+          </Link>
+          <Link className={tab === "qa" ? "active" : ""} to={`${base}/qa`}>
+            QA
+          </Link>
+          <Link className={tab === "telemetry" ? "active" : ""} to={`${base}/telemetry`}>
+            Telemetría
           </Link>
         </nav>
         {canManage && (

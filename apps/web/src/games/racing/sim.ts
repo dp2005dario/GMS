@@ -2,6 +2,8 @@
  * Motor de la carrera. Determinista: paso fijo de 1/60 s y aleatoriedad con semilla.
  * Física arcade: agarre configurable (derrape), turbo que se carga derrapando, choques con muros.
  */
+import * as dm from "../shared/detmath";
+import { type Snapshot, fromSnapshot, takeSnapshot } from "../shared/replay";
 import { rng } from "../shared/rng";
 import { ROAD_HALF_WIDTH, SAMPLES, SPACING, at, curvature, nearestIndex, radiusAt } from "./track";
 
@@ -52,6 +54,15 @@ export type Car = {
 export type Phase = "countdown" | "racing" | "finished";
 
 export class Race {
+  /** Instantánea del estado completo (para grabar y reproducir partidas). */
+  snapshot(): Snapshot {
+    return takeSnapshot(this);
+  }
+
+  static restore(snapshot: Snapshot): Race {
+    return fromSnapshot(Race.prototype, snapshot);
+  }
+
   frame = 0;
   phase: Phase = "countdown";
   cars: Car[] = [];
@@ -109,7 +120,7 @@ export class Race {
     const lane = car.lane * (1 - Math.min(curvature(car.idx, 40) * 1.5, 0.8));
     const tx = t.x + t.nx * lane;
     const tz = t.z + t.nz * lane;
-    const desired = Math.atan2(tx - car.x, tz - car.z);
+    const desired = dm.atan2(tx - car.x, tz - car.z);
     const diff = wrapAngle(desired - car.heading);
     // Planificación de velocidad: para cada curva de los próximos 160 m, la velocidad máxima que
     // permite su radio (v = √(a·R)) y si da tiempo a frenar hasta ella (v² = v₀² + 2·a·d).
@@ -156,8 +167,8 @@ export class Race {
     }
 
     // La velocidad real persigue a la dirección del morro (poco agarre = derrape)
-    const fx = Math.sin(car.heading);
-    const fz = Math.cos(car.heading);
+    const fx = dm.sin(car.heading);
+    const fz = dm.cos(car.heading);
     const hold = Math.min(1, (car.drifting ? 2.2 : 11) * STEP);
     car.vx += (fx * car.speed - car.vx) * hold;
     car.vz += (fz * car.speed - car.vz) * hold;
@@ -204,7 +215,7 @@ export class Race {
         const b = this.cars[j];
         const dx = b.x - a.x;
         const dz = b.z - a.z;
-        const d = Math.hypot(dx, dz);
+        const d = dm.hypot(dx, dz);
         if (d > 0 && d < 3.4) {
           const push = (3.4 - d) / 2;
           a.x -= (dx / d) * push;
@@ -241,7 +252,7 @@ export class Race {
       model: id === 0 ? 0 : 1 + ((id - 1) % 5),
       x: (late ? q.x : p.x) + (late ? q.nx : p.nx) * side,
       z: (late ? q.z : p.z) + (late ? q.nz : p.nz) * side,
-      heading: Math.atan2(late ? q.tx : p.tx, late ? q.tz : p.tz),
+      heading: dm.atan2(late ? q.tx : p.tx, late ? q.tz : p.tz),
       vx: 0,
       vz: 0,
       speed: 0,

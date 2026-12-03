@@ -16,6 +16,7 @@ os.environ.setdefault(
     f"postgresql://gms_app:{os.environ['GMS_APP_DB_PASSWORD']}@localhost:5432/gms_test",
 )
 os.environ.setdefault("GMS_ENV", "dev")
+os.environ.setdefault("DEMO_PLAYERS", "false")
 os.environ.setdefault("EVENTS_PUBLISHER", "false")
 os.environ.setdefault("DEMO_ENABLED", "true")
 os.environ.setdefault("OIDC_ISSUER", "http://keycloak.test/realms/gms")
@@ -35,6 +36,7 @@ class FakeStorage:
 
     def __init__(self) -> None:
         self.objects: dict[str, int] = {}
+        self.blobs: dict[str, bytes] = {}
 
     def ensure_bucket(self) -> None:
         pass
@@ -48,8 +50,12 @@ class FakeStorage:
     def object_size(self, key: str) -> int | None:
         return self.objects.get(key)
 
-    def put_object(self, key: str, content: bytes) -> None:
+    def put_object(self, key: str, content: bytes, content_type: str = "application/octet-stream") -> None:
         self.objects[key] = len(content)
+        self.blobs[key] = content
+
+    def get_object(self, key: str) -> bytes | None:
+        return self.blobs.get(key)
 
 
 FAKE_STORAGE = FakeStorage()

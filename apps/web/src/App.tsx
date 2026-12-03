@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { api, type Game, type Me, type Studio } from "./api";
 import { currentUser, isDemo, leaveDemo, login, logout, startDemo, userManager } from "./auth";
@@ -9,6 +9,8 @@ import { ConfirmArchive, StudioSettings } from "./components/Dialogs";
 import { CreateGame, CreateStudio } from "./components/Forms";
 import { GameView, type GameTab } from "./components/GameView";
 import { LiveOpsPanel } from "./components/LiveOpsPanel";
+import { QaPanel } from "./components/QaPanel";
+import { TelemetryPanel } from "./components/TelemetryPanel";
 import { Toasts, useToasts } from "./components/Toasts";
 import { useStudioEvents } from "./events";
 import { PLATFORMS, type Platform } from "./platforms";
@@ -67,8 +69,15 @@ function Authenticated() {
 
 function Studio() {
   const { studioSlug, gameSlug, tab: tabParam } = useParams();
-  const tab: GameTab = tabParam === "liveops" ? "liveops" : "builds";
+  const tab: GameTab = tabParam === "liveops" || tabParam === "qa" || tabParam === "telemetry" ? tabParam : "builds";
   const navigate = useNavigate();
+  const [search, setSearch] = useSearchParams();
+  const selectedReport = search.get("report") ? Number(search.get("report")) : null;
+  const selectReport = useCallback(
+    (n: number | null) => setSearch(n === null ? {} : { report: String(n) }, { replace: true }),
+    [setSearch],
+  );
+  const [reportsVersion, setReportsVersion] = useState(0);
   const [me, setMe] = useState<Me | null>(null);
   const [studios, setStudios] = useState<Studio[] | null>(null);
   const [games, setGames] = useState<Game[] | null>(null);
@@ -130,6 +139,12 @@ function Studio() {
       if (event.type === "game.created") push("growing", `Nuevo juego: ${p.name}`);
     }
     if (event.type === "studio.updated") api.studios().then(setStudios);
+    if (event.resource_type === "bug_report") {
+      setReportsVersion((v) => v + 1);
+      const r = event.payload as { number?: number; title?: string; severity?: string; reporter?: string | null };
+      if (event.type === "bug.reported")
+        push(r.severity === "critical" || r.severity === "high" ? "problem" : "info", `Bug #${r.number}: ${r.title}`);
+    }
     if (event.resource_type === "config") {
       setConfigVersion((v) => v + 1);
       const changes = (event.payload as { changes?: Record<string, unknown> }).changes ?? {};
@@ -185,6 +200,17 @@ function Studio() {
       <GameView studio={studio} game={game} tab={tab} onArchive={() => setArchiving(game)}>
         {tab === "liveops" ? (
           <LiveOpsPanel studio={studio} game={game} env={env} me={me} refreshKey={configVersion} notify={push} />
+        ) : tab === "telemetry" ? (
+          <TelemetryPanel studio={studio} game={game} env={env} />
+        ) : tab === "qa" ? (
+          <QaPanel
+            studio={studio}
+            game={game}
+            refreshKey={reportsVersion}
+            selected={selectedReport}
+            onSelect={selectReport}
+            notify={push}
+          />
         ) : (
           <BuildsPanel studio={studio} game={game} refreshKey={buildsVersion} />
         )}

@@ -1,17 +1,26 @@
 """API que usan los juegos (con su clave de entorno, no con una cuenta de persona)."""
 
+import base64
+import binascii
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import anyio
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import liveops
+from app import audit, liveops
 from app.db import get_session, set_context
-from app.models import ApiKey, ConfigParameter, ConfigVersion, Environment, Game
+from app.ids import uuid7
+from app.models import ApiKey, BugReport, ConfigParameter, ConfigVersion, Environment, Game
 from app.routers.liveops import hash_key
-from app.schemas import RuntimeConfig
+from app.schemas import BugReportCreated, BugReportIn, RuntimeConfig
+from app.storage import Storage, get_storage
+
+REPORTS_PER_HOUR = 30  # por entorno: una clave filtrada no puede llenar el almacenamiento
+MAX_REPLAY_BYTES = 3 * 1024**2
 
 router = APIRouter(prefix="/v1/runtime", tags=["Runtime (juegos)"])
 
@@ -71,3 +80,87 @@ async def runtime_config(
         "version": version,
         "values": liveops.effective_values(parameters, active.values if active else None),
     }
+
+
+@router.post("/reports", response_model=BugReportCreated, status_code=status.HTTP_201_CREATED)
+async def report_bug(
+    body: BugReportIn,
+    api_key: ApiKey = Depends(game_key),
+    session: AsyncSession = Depends(get_session),
+    storage: Storage = Depends(get_storage),
+) -> dict:
+    """Reporte de bug desde el juego: título, gravedad, la **repetición exacta** de los últimos segundos
+    y una captura de pantalla. El estudio lo ve al instante en la pestaña QA."""
+    replay = body.replay
+    if not isinstance(replay.get("finalHash"), str) or not isinstance(replay.get("endFrame"), int):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La repetición no tiene el formato esperado")
+    replay_bytes = json.dumps(replay, separators=(",", ":")).encode()
+    if len(replay_bytes) > MAX_REPLAY_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "La repetición supera 3 MB")
+    screenshot = None
+    if body.screenshot:
+        try:
+            screenshot = base64.b64decode(body.screenshot.split(",")[-1], validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Captura no válida") from None
+        if not (screenshot.startswith(b"\xff\xd8") or screenshot.startswith(b"\x89PNG")):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La captura debe ser JPEG o PNG")
+
+    recent = await session.scalar(
+        select(func.count())
+        .select_from(BugReport)
+        .where(
+            BugReport.environment_id == api_key.environment_id,
+            BugReport.created_at > datetime.now(UTC) - timedelta(hours=1),
+        )
+    )
+    if recent >= REPORTS_PER_HOUR:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Demasiados reportes en la última hora")
+
+    # Bloquear el juego garantiza números de reporte correlativos aunque lleguen dos a la vez
+    game = await session.scalar(select(Game).where(Game.id == api_key.game_id).with_for_update())
+    environment = await session.get(Environment, api_key.environment_id)
+    number = (await session.scalar(select(func.max(BugReport.number)).where(BugReport.game_id == game.id)) or 0) + 1
+    report_id = uuid7()
+    prefix = f"studios/{game.studio_id}/games/{game.id}/reports/{number}-{report_id}"
+    await anyio.to_thread.run_sync(storage.put_object, f"{prefix}/replay.json", replay_bytes, "application/json")
+    if screenshot:
+        kind = "image/png" if screenshot.startswith(b"\x89PNG") else "image/jpeg"
+        await anyio.to_thread.run_sync(storage.put_object, f"{prefix}/screenshot", screenshot, kind)
+    report = BugReport(
+        id=report_id,
+        studio_id=game.studio_id,
+        game_id=game.id,
+        environment_id=environment.id,
+        number=number,
+        title=body.title.strip(),
+        description=(body.description or "").strip() or None,
+        severity=body.severity,
+        reporter=body.reporter,
+        config_version=body.config_version,
+        game_kind=str(replay.get("game"))[:20] if replay.get("game") else None,
+        frames=max(0, int(replay["endFrame"]) - int(replay.get("startFrame", 0))),
+        replay_key=f"{prefix}/replay.json",
+        replay_hash=str(replay["finalHash"])[:16],
+        screenshot_key=f"{prefix}/screenshot" if screenshot else None,
+        client={k: v for k, v in list(body.client.items())[:12] if isinstance(v, str | int | float | bool)},
+    )
+    session.add(report)
+    await session.flush()
+    await audit.record(
+        session,
+        studio_id=game.studio_id,
+        actor_id=None,
+        action="bug.reported",
+        resource_type="bug_report",
+        resource_id=report.id,
+        data={
+            "game_id": str(game.id),
+            "number": number,
+            "title": report.title,
+            "severity": report.severity,
+            "env": environment.name,
+            "reporter": report.reporter,
+        },
+    )
+    return {"id": report.id, "number": number}

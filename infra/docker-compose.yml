@@ -91,6 +91,22 @@ services:
       redis:
         condition: service_healthy
 
+  # Telemetría (Go): recibe eventos de los juegos y los agrega por minuto en Redis
+  ingest:
+    build: ../services/ingest
+    restart: unless-stopped
+    environment:
+      APP_DATABASE_URL: postgresql://gms_app:${APP_DB_PASSWORD}@postgres:5432/gms
+      REDIS_URL: redis://redis:6379/0
+      RATE_PER_KEY: "2000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+
   web:
     build:
       context: ..
@@ -106,8 +122,18 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
       - api
+      - ingest
       - keycloak
       - web
+
+  # Prueba de carga: docker compose --profile load run --rm k6 run /scripts/telemetria.js -e GMS_KEY=…
+  k6:
+    image: grafana/k6:latest
+    profiles: ["load"]
+    volumes:
+      - ../load/k6:/scripts:ro
+    depends_on:
+      - caddy
 
   # Se activa con: docker compose --profile tunnel up -d
   cloudflared:

@@ -13,7 +13,7 @@ export default defineConfig({
   resolve: { alias: { "@gms/sdk": sdk } },
   server: {
     // En desarrollo, la API y Keycloak siguen detrás de Caddy (localhost:8090).
-    proxy: { "/api": "http://localhost:8090", "/auth": "http://localhost:8090" },
+    proxy: { "/api": "http://localhost:8090", "/auth": "http://localhost:8090", "/ingest": "http://localhost:8090" },
     fs: { allow: ["../.."] },
   },
   test: { include: ["src/**/*.test.ts", "../../sdk/js/src/**/*.test.ts"] },

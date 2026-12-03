@@ -1,5 +1,7 @@
 /** Circuito: curva cerrada Catmull-Rom muestreada en puntos equidistantes (sin Three.js, para el motor). */
 
+import * as dm from "../shared/detmath";
+
 export type TrackPoint = { x: number; z: number; tx: number; tz: number; nx: number; nz: number; s: number };
 
 // «Circuito Cronos»: recta de meta, horquilla, chicane, curva rápida y enlazadas. Metros.
@@ -38,7 +40,7 @@ function buildTrack(): { points: TrackPoint[]; length: number } {
   for (let i = 1; i <= dense.length; i++) {
     const p = dense[i - 1];
     const q = dense[i % dense.length];
-    acc.push(acc[i - 1] + Math.hypot(q.x - p.x, q.z - p.z));
+    acc.push(acc[i - 1] + dm.hypot(q.x - p.x, q.z - p.z));
   }
   const length = acc[dense.length];
   // 3) remuestreo equidistante
@@ -56,7 +58,7 @@ function buildTrack(): { points: TrackPoint[]; length: number } {
   for (let i = 0; i < SAMPLES; i++) {
     const a = points[(i - 1 + SAMPLES) % SAMPLES];
     const b = points[(i + 1) % SAMPLES];
-    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const l = dm.hypot(b.x - a.x, b.z - a.z) || 1;
     const p = points[i];
     p.tx = (b.x - a.x) / l;
     p.tz = (b.z - a.z) / l;
@@ -77,7 +79,7 @@ export function nearestIndex(x: number, z: number, hint: number, window = 60): n
   let bestD = Infinity;
   for (let k = -window; k <= window; k++) {
     const p = at(hint + k);
-    const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+    const d = sq(p.x - x) + sq(p.z - z);
     if (d < bestD) {
       bestD = d;
       best = (((hint + k) % SAMPLES) + SAMPLES) % SAMPLES;
@@ -90,7 +92,7 @@ export function nearestIndex(x: number, z: number, hint: number, window = 60): n
 export function curvature(i: number, ahead = 25): number {
   const a = at(i);
   const b = at(i + ahead);
-  return Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz));
+  return Math.abs(dm.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz));
 }
 
 /** Radio de curva aproximado (m) alrededor de un punto, midiendo el giro en `span` metros. */
@@ -98,6 +100,10 @@ export function radiusAt(i: number, span = 24): number {
   const half = Math.max(1, Math.round(span / 2 / SPACING));
   const a = at(i - half);
   const b = at(i + half);
-  const angle = Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz));
+  const angle = Math.abs(dm.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz));
   return angle < 1e-4 ? Infinity : (2 * half * SPACING) / angle;
+}
+
+function sq(x: number) {
+  return x * x;
 }

@@ -91,3 +91,72 @@ def test_reset_hour_is_four_in_madrid():
 
     # 2026-12-01 02:00 UTC = 03:00 en Madrid → faltan 60 minutos
     assert demo.seconds_until_reset(datetime(2026, 12, 1, 2, 0, tzinfo=UTC)) == 3600
+
+
+def test_last_reset_boundary_is_the_most_recent_four_am():
+    from datetime import UTC, datetime
+
+    # 02:00 UTC = 03:00 en Madrid → el último restablecimiento fue ayer a las 04:00
+    boundary = demo.last_reset_boundary(datetime(2026, 12, 2, 2, 0, tzinfo=UTC))
+    assert (boundary.day, boundary.hour) == (1, 4)
+    assert demo.last_reset_boundary(datetime(2026, 12, 2, 15, 0, tzinfo=UTC)).day == 2
+
+
+def test_stale_demo_is_reset_on_startup(client):
+    from tests.conftest import OWNER_URL, sql
+
+    sql(OWNER_URL, "UPDATE studios SET created_at = now() - interval '2 days' WHERE slug = 'demo'")
+    asyncio.run(demo.ensure_seeded())
+    fresh = sql(OWNER_URL, "SELECT created_at > now() - interval '1 minute' AS fresh FROM studios WHERE slug = 'demo'")
+    assert fresh[0]["fresh"] is True
+
+
+def test_demo_bugs_come_with_a_real_replay(client):
+    headers = visitor(client)
+    studio = client.get("/v1/studios", headers=headers).json()[0]
+    games = {g["slug"]: g for g in client.get(f"/v1/studios/{studio['id']}/games", headers=headers).json()}
+    base = f"/v1/studios/{studio['id']}/games/{games['circuito-cronos']['id']}/reports"
+    reports = client.get(base, headers=headers).json()
+    assert [r["number"] for r in reports] == [2, 1] and reports[0]["severity"] == "high"
+    replay = client.get(f"{base}/2/replay", headers=headers).json()
+    assert replay["game"] == "racing" and replay["finalHash"] == reports[0]["replay_hash"]
+    assert any(c[1]["infinite_boost"] for c in replay["configs"])  # el cambio de LiveOps quedó grabado
+
+
+def test_simulated_players_follow_a_daily_curve():
+    from datetime import UTC, datetime
+
+    sim = demo.PlayerSimulator()
+    sim.rng.seed(1)
+    evening = sim.target(datetime(2026, 12, 3, 19, 0, tzinfo=UTC))  # 20:00 en Madrid
+    night = sim.target(datetime(2026, 12, 3, 4, 0, tzinfo=UTC))  # 05:00 en Madrid
+    assert evening > 100 > night > 0
+
+
+def test_simulated_players_write_the_same_stream_as_real_games(client):
+    import os
+
+    import pytest
+    import redis as sync_redis
+
+    url = os.environ.get("GMS_TEST_REDIS")
+    if not url:
+        pytest.skip("sin GMS_TEST_REDIS")
+    sim = demo.PlayerSimulator()
+    sim.client = __import__("redis.asyncio", fromlist=["from_url"]).from_url(url)
+    r = sync_redis.from_url(url, decode_responses=True)
+    before = r.xlen("gms:telemetry")
+    sent = asyncio.run(sim.tick())
+    assert sent > 50 and r.xlen("gms:telemetry") - before == sent
+    _, fields = r.xrevrange("gms:telemetry", count=1)[0]
+    assert {"s", "g", "e", "sess", "t"} <= fields.keys() and fields["e"] == "prod"
+
+
+def test_demo_is_rebuilt_when_its_replays_change(client):
+    from tests.conftest import OWNER_URL, sql
+
+    asyncio.run(demo.ensure_seeded())
+    sql(OWNER_URL, "UPDATE bug_reports SET replay_hash = 'antigua000000000' WHERE number = 1")
+    asyncio.run(demo.ensure_seeded())
+    hashes = {r["replay_hash"] for r in sql(OWNER_URL, "SELECT replay_hash FROM bug_reports")}
+    assert "antigua000000000" not in hashes

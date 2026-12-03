@@ -1,4 +1,4 @@
-import { accessToken } from "./auth";
+import { accessToken, isDemo, renewDemo } from "./auth";
 import type { Platform } from "./platforms";
 
 export type Studio = { id: string; name: string; slug: string; role: string | null };
@@ -60,6 +60,44 @@ export type EnvironmentConfig = {
   parameters: Parameter[];
   pending: ConfigVersion[];
 };
+export type BugReport = {
+  id: string;
+  game_id: string;
+  number: number;
+  title: string;
+  description: string | null;
+  severity: "low" | "medium" | "high" | "critical";
+  status: "open" | "resolved" | "wont_fix";
+  environment: string;
+  reporter: string | null;
+  config_version: number | null;
+  game_kind: string | null;
+  frames: number;
+  replay_hash: string;
+  client: Record<string, string | number | boolean>;
+  created_at: string;
+  closed_at: string | null;
+  screenshot_url: string | null;
+};
+export type TelemetryPoint = {
+  minute: string;
+  players: number;
+  events: number;
+  fps: number | null;
+  low_fps: number;
+  deaths: number;
+  errors: number;
+};
+export type Telemetry = {
+  env: string;
+  minutes: number;
+  players_now: number;
+  players_window: number;
+  events_window: number;
+  fps_avg: number | null;
+  by_type: Record<string, number>;
+  series: TelemetryPoint[];
+};
 export type Me = { id: string; email: string; display_name: string };
 export type Health = { ok: boolean; services: Record<string, { ok: boolean; ms: number }> };
 
@@ -72,7 +110,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const token = await accessToken();
   const response = await fetch(`/api${path}`, {
     method,
@@ -83,6 +121,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  // En la demo, un 401 suele ser un pase emitido antes de reiniciar la API: se pide otro y se reintenta
+  if (response.status === 401 && !retried && isDemo()) {
+    if (await renewDemo()) return request<T>(method, path, body, true);
+  }
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     const detail = typeof payload.detail === "string" ? payload.detail : "Algo ha fallado, inténtalo de nuevo";
@@ -124,6 +166,14 @@ export const api = {
     request<Parameter[]>("PUT", `/v1/studios/${s}/games/${g}/parameters`, parameters),
   createKey: (s: string, g: string, env: string, label: string) =>
     request<{ id: string; key: string }>("POST", `/v1/studios/${s}/games/${g}/environments/${env}/keys`, { label }),
+  reports: (s: string, g: string, status?: BugReport["status"]) =>
+    request<BugReport[]>("GET", `/v1/studios/${s}/games/${g}/reports${status ? `?status=${status}` : ""}`),
+  report: (s: string, g: string, n: number) => request<BugReport>("GET", `/v1/studios/${s}/games/${g}/reports/${n}`),
+  replay: <T,>(s: string, g: string, n: number) => request<T>("GET", `/v1/studios/${s}/games/${g}/reports/${n}/replay`),
+  updateReport: (s: string, g: string, n: number, status: BugReport["status"]) =>
+    request<BugReport>("PATCH", `/v1/studios/${s}/games/${g}/reports/${n}`, { status }),
+  telemetry: (s: string, g: string, env: string, minutes = 60) =>
+    request<Telemetry>("GET", `/v1/studios/${s}/games/${g}/telemetry?env=${env}&minutes=${minutes}`),
   build: (studioId: string, gameId: string, buildId: string) =>
     request<Build>("GET", `/v1/studios/${studioId}/games/${gameId}/builds/${buildId}`),
 };

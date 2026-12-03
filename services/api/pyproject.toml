@@ -28,7 +28,7 @@ line-length = 120
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "app.auth.require_role"]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query", "app.auth.require_role"]
 
 [tool.setuptools]
 packages = ["app"]

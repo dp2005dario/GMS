@@ -248,3 +248,50 @@ class RuntimeConfig(BaseModel):
     environment: str
     version: int
     values: dict
+
+
+Severity = Literal["low", "medium", "high", "critical"]
+ReportStatus = Literal["open", "resolved", "wont_fix"]
+
+
+class BugReportIn(BaseModel):
+    """Lo que envía el juego al pulsar «Reportar bug»."""
+
+    title: str = Field(min_length=3, max_length=120, examples=["El turbo no se recarga tras chocar"])
+    description: str | None = Field(default=None, max_length=2000)
+    severity: Severity = "medium"
+    reporter: str | None = Field(default=None, max_length=60, examples=["Elena (QA)"])
+    config_version: int | None = Field(default=None, ge=0)
+    replay: dict = Field(description="Repetición exacta de los últimos segundos (formato v1 de las demos)")
+    screenshot: str | None = Field(default=None, max_length=3_000_000, description="JPEG o PNG en base64")
+    client: dict = Field(default_factory=dict, description="Navegador, pantalla, FPS…")
+
+
+class BugReportCreated(BaseModel):
+    id: UUID
+    number: int
+
+
+class BugReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    game_id: UUID
+    number: int
+    title: str
+    description: str | None
+    severity: str
+    status: str
+    environment: str = ""
+    reporter: str | None
+    config_version: int | None
+    game_kind: str | None
+    frames: int
+    replay_hash: str
+    client: dict
+    created_at: datetime
+    closed_at: datetime | None
+    screenshot_url: str | None = None
+
+
+class BugReportUpdate(BaseModel):
+    status: ReportStatus

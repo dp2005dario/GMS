@@ -31,6 +31,31 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
+        env:
+          GMS_TEST_REDIS: redis://localhost:6379/1
+
+  ingest:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    defaults:
+      run:
+        working-directory: services/ingest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: services/ingest/go.mod
+      - name: Formato
+        run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+        env:
+          GMS_TEST_REDIS: redis://localhost:6379/0
+      - name: Imagen de Docker
+        run: docker build -t gms-ingest .
 
   cli:
     runs-on: ubuntu-latest

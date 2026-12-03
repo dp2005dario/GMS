@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     events_publisher: bool = True
     # Modo demo «Estudio Cronos (demo)»: acceso sin registro, restablecido cada noche
     demo_enabled: bool = True
+    # Jugadores simulados que envían telemetría a los juegos de la demo
+    demo_players: bool = True
     check_timeout_s: float = 2.0
 
     # Keycloak (OpenID Connect)

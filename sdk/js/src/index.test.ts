@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { GMS } from "./index";
+import { GMS, Telemetry } from "./index";
 
 function fakeServer(responses: Array<{ status: number; body?: unknown; etag?: string }>) {
   const calls: Array<Record<string, string>> = [];
@@ -48,5 +48,55 @@ describe("SDK de GMS", () => {
 
   it("rechaza claves que no son de GMS", () => {
     expect(() => new GMS({ key: "otra-cosa" })).toThrow();
+  });
+});
+
+describe("telemetría", () => {
+  const ok = () => new Response("{}", { status: 202 });
+
+  it("envía los eventos en un solo lote con la sesión", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const t = new Telemetry("gms_prod_x", "/ingest", (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return ok();
+    }) as typeof fetch);
+    t.track("session_start");
+    t.track("perf", 58.4);
+    t.track("death", 1, { wave: 3 });
+    expect(await t.flush()).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("/ingest/v1/events");
+    const body = JSON.parse(String(calls[0].init.body));
+    expect(body.session).toBe(t.session);
+    expect(body.events).toEqual([{ type: "session_start" }, { type: "perf", v: 58.4 }, { type: "death", v: 1, data: { wave: 3 } }]);
+    expect(t.pending).toBe(0);
+  });
+
+  it("si falla la red, conserva los eventos para el siguiente intento", async () => {
+    let fail = true;
+    const t = new Telemetry("gms_prod_x", "/ingest", (async () => {
+      if (fail) throw new Error("sin red");
+      return ok();
+    }) as typeof fetch);
+    t.track("a");
+    t.track("b");
+    expect(await t.flush()).toBe(false);
+    expect(t.pending).toBe(2);
+    fail = false;
+    expect(await t.flush()).toBe(true);
+    expect(t.pending).toBe(0);
+  });
+
+  it("no crece sin límite si no hay conexión", () => {
+    const t = new Telemetry("gms_prod_x", "/ingest", (async () => ok()) as typeof fetch);
+    for (let i = 0; i < 2100; i++) t.track("x");
+    expect(t.pending).toBe(2000);
+    expect(t.dropped).toBe(100);
+  });
+
+  it("se puede desactivar", () => {
+    const gms = new GMS({ key: "gms_prod_x", telemetry: false, fetch: (async () => ok()) as typeof fetch });
+    expect(gms.telemetry).toBeNull();
+    gms.track("x"); // no hace nada ni falla
   });
 });

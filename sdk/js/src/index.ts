@@ -8,6 +8,9 @@
  *
  * Pregunta a GMS cada pocos segundos con ETag: si nada cambió, el servidor responde 304 sin cuerpo.
  * Si GMS no responde, el juego sigue con los últimos valores buenos (nunca se queda sin config).
+ *
+ * Telemetría: `gms.track("death", 1, { wave: 3 })`. Los eventos se agrupan y se envían cada pocos
+ * segundos en un solo lote; al cerrar la pestaña se envía lo pendiente con sendBeacon.
  */
 
 export type ConfigValues = Record<string, number | boolean>;
@@ -19,8 +22,93 @@ export type GMSOptions = {
   apiUrl?: string;
   /** Cada cuánto se consulta la configuración, en milisegundos. */
   intervalMs?: number;
+  /** Dirección del servicio de telemetría. Por defecto, `/ingest` en el propio sitio. */
+  ingestUrl?: string;
+  /** Cada cuánto se envía el lote de telemetría, en milisegundos. */
+  flushMs?: number;
+  /** Desactiva la telemetría (por ejemplo, si el jugador no la acepta). */
+  telemetry?: boolean;
   fetch?: typeof fetch;
 };
+
+export type TrackedEvent = { type: string; v?: number; data?: Record<string, unknown> };
+
+const MAX_QUEUE = 2000;
+const MAX_BATCH = 200;
+
+/** Cola de eventos con envío por lotes, reintento y límite de memoria. */
+export class Telemetry {
+  readonly session: string;
+  private queue: TrackedEvent[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private sending = false;
+  dropped = 0;
+
+  constructor(
+    private readonly key: string,
+    private readonly url: string,
+    private readonly fetcher: typeof fetch,
+    private readonly flushMs = 5000,
+  ) {
+    this.session = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  track(type: string, v?: number, data?: Record<string, unknown>) {
+    if (this.queue.length >= MAX_QUEUE) {
+      this.queue.shift(); // si no hay conexión mucho rato, se pierden los más antiguos, no la memoria
+      this.dropped++;
+    }
+    this.queue.push(v === undefined ? (data ? { type, data } : { type }) : data ? { type, v, data } : { type, v });
+  }
+
+  get pending() {
+    return this.queue.length;
+  }
+
+  start() {
+    if (this.timer) return;
+    this.timer = setInterval(() => void this.flush(), this.flushMs);
+    globalThis.addEventListener?.("pagehide", this.beacon);
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    globalThis.removeEventListener?.("pagehide", this.beacon);
+    this.beacon();
+  }
+
+  /** Envía lo pendiente. Si falla, los eventos vuelven a la cola para el siguiente intento. */
+  async flush(): Promise<boolean> {
+    if (this.sending || this.queue.length === 0) return true;
+    this.sending = true;
+    const batch = this.queue.splice(0, MAX_BATCH);
+    try {
+      const response = await this.fetcher(`${this.url}/v1/events`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-GMS-Key": this.key },
+        body: JSON.stringify({ session: this.session, events: batch }),
+        keepalive: true,
+      });
+      if (response.status === 401 || response.status === 422) return false; // no tiene sentido reintentar
+      if (!response.ok) throw new Error(String(response.status));
+      return true;
+    } catch {
+      this.queue.unshift(...batch.slice(0, MAX_QUEUE - this.queue.length));
+      return false;
+    } finally {
+      this.sending = false;
+    }
+  }
+
+  private beacon = () => {
+    if (this.queue.length === 0) return;
+    const body = JSON.stringify({ session: this.session, events: this.queue.splice(0, MAX_BATCH) });
+    const url = `${this.url}/v1/events?key=${encodeURIComponent(this.key)}`;
+    if (typeof navigator !== "undefined" && navigator.sendBeacon?.(url, body)) return;
+    void this.fetcher(url, { method: "POST", body, keepalive: true }).catch(() => undefined);
+  };
+}
 
 export class GMS {
   private values: ConfigValues = {};
@@ -30,19 +118,35 @@ export class GMS {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private readonly options: Required<Omit<GMSOptions, "fetch">> & { fetch: typeof fetch };
+  readonly telemetry: Telemetry | null;
 
   constructor(options: GMSOptions) {
     if (!options.key?.startsWith("gms_")) throw new Error("Clave de GMS no válida");
     this.options = {
       apiUrl: options.apiUrl ?? "/api",
       intervalMs: options.intervalMs ?? 2000,
+      ingestUrl: options.ingestUrl ?? "/ingest",
+      flushMs: options.flushMs ?? 5000,
+      telemetry: options.telemetry ?? true,
       ...options,
       fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
     };
+    this.telemetry = this.options.telemetry
+      ? new Telemetry(options.key, this.options.ingestUrl, this.options.fetch, this.options.flushMs)
+      : null;
+  }
+
+  /** Registra un evento de telemetría (se envía en el siguiente lote). */
+  track(type: string, v?: number, data?: Record<string, unknown>) {
+    this.telemetry?.track(type, v, data);
   }
 
   /** Descarga la configuración y empieza a vigilar cambios. */
   async start(): Promise<ConfigValues> {
+    if (this.telemetry) {
+      this.telemetry.track("session_start");
+      this.telemetry.start();
+    }
     await this.poll();
     this.schedule();
     return this.values;
@@ -51,6 +155,10 @@ export class GMS {
   stop() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.telemetry) {
+      this.telemetry.track("session_end");
+      this.telemetry.stop();
+    }
   }
 
   onChange(listener: ChangeListener): () => void {

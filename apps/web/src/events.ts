@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { accessToken } from "./auth";
+import { accessToken, renewDemo } from "./auth";
 import { readStream } from "./sse";
 
 export type { StudioEvent } from "./sse";
@@ -28,6 +28,7 @@ export function useStudioEvents(studioId: string | undefined, onEvent: (event: S
             headers: { Accept: "text/event-stream", Authorization: `Bearer ${token ?? ""}` },
             signal: controller.signal,
           });
+          if (response.status === 401) await renewDemo(); // pase de demo de antes de reiniciar la API
           if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
           delay = 1000;
           await readStream(response.body, (event) => handler.current(event));

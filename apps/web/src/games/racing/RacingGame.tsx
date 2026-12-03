@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { LiveGame } from "../shared/types";
+import { Recorder, ReplayPlayer, q, type Replay } from "../shared/replay";
+import { PERF_EVERY_S, type BugCapture, type GameHandle, type LiveGame } from "../shared/types";
 import { EngineSound } from "./audio";
 import { RacingRenderer } from "./render";
 import { LAPS, Race, RACING_DEFAULTS, STEP, maxSpeed, type Controls, type RacingConfig } from "./sim";
@@ -24,11 +25,15 @@ type Hud = {
   countdown: number;
   phase: Race["phase"];
   results: { name: string; id: number }[];
+  topSpeed: number;
+  infinite: boolean;
 };
 
 const NAMES = ["Tú", "Nova", "Kairo", "Vex", "Luma", "Orion", "Zed", "Iris", "Raya", "Blitz"];
 
-export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
+export function RacingGame({ config, seed, preview, replay, onHandle, onEvent }: LiveGame<RacingConfig>) {
+  const eventRef = useRef(onEvent);
+  eventRef.current = onEvent;
   const canvas = useRef<HTMLCanvasElement>(null);
   const minimap = useRef<HTMLCanvasElement>(null);
   const configRef = useRef(config);
@@ -39,7 +44,19 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
   const [nextRace, setNextRace] = useState<number | null>(null);
 
   useEffect(() => {
-    let race = new Race(seed, { ...RACING_DEFAULTS, ...configRef.current });
+    const player = replay
+      ? new ReplayPlayer(replay as Replay<Controls, RacingConfig>, Race.restore, STEP)
+      : null;
+    let race = player ? player.sim : new Race(seed, { ...RACING_DEFAULTS, ...configRef.current });
+    let recorder = new Recorder<Controls, RacingConfig>("racing", seed);
+    let captures: ((c: BugCapture) => void)[] = [];
+    let fps = 60;
+    let perfClock = 0;
+    const handle: GameHandle = {
+      capture: () => new Promise((resolve) => captures.push(resolve)),
+      player: player as GameHandle["player"],
+    };
+    onHandle?.(handle);
     const renderer = new RacingRenderer(canvas.current!);
     const keys = new Set<string>();
     let lastInput = -Infinity;
@@ -61,7 +78,7 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
       // Sin tocar el teclado durante 4 s conduce el piloto automático (la vista previa siempre está viva)
       if (preview || performance.now() - lastInput > 4000) {
         const auto = race.ai(race.player, 1);
-        return { ...auto, drift: false };
+        return { throttle: q(auto.throttle), steer: q(auto.steer), drift: false, boost: auto.boost };
       }
       const has = (...k: string[]) => k.some((x) => keys.has(x));
       return {
@@ -79,25 +96,60 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
     const loop = (now: number) => {
       const dt = Math.min((now - previous) / 1000, 0.1);
       previous = now;
-      accumulator += dt;
-      race.config = { ...RACING_DEFAULTS, ...configRef.current };
-      while (accumulator >= STEP) {
-        race.step(controls());
-        accumulator -= STEP;
+      fps = fps * 0.95 + (dt > 0 ? 1 / dt : 60) * 0.05;
+      if (player) {
+        // Repetición: la entrada y la configuración salen de la grabación, no del teclado ni de GMS
+        player.advance(dt);
+        race = player.sim;
+      } else {
+        accumulator += dt;
+        race.config = { ...RACING_DEFAULTS, ...configRef.current };
+        while (accumulator >= STEP) {
+          const input = controls();
+          recorder.beforeStep(race, input);
+          race.step(input);
+          accumulator -= STEP;
+          for (const ev of race.events) {
+            const me = race.player;
+            if (ev === "lap") eventRef.current?.("lap", me.lap - 1);
+            if (ev === "wall") eventRef.current?.("wall_hit");
+            if (ev === "finish") {
+              const position = race.standings().findIndex((c) => c.id === me.id) + 1;
+              eventRef.current?.("race_finish", position, { seconds: Math.round(race.frame * STEP), rivals: race.cars.length - 1 });
+            }
+          }
+        }
+        perfClock += dt;
+        if (perfClock >= PERF_EVERY_S) {
+          perfClock = 0;
+          eventRef.current?.("perf", Math.round(fps * 10) / 10);
+        }
       }
       // Fin de carrera: resultados y nueva carrera a los 8 s (con otra semilla)
-      if (race.phase === "finished") {
+      if (race.phase === "finished" && !player) {
         finishedFrames++;
         const left = Math.ceil(8 - finishedFrames * dt);
         setNextRace(left);
         if (finishedFrames * dt > 8) {
           raceNumber++;
           race = new Race(seed + raceNumber, { ...RACING_DEFAULTS, ...configRef.current });
+          recorder = new Recorder<Controls, RacingConfig>("racing", seed + raceNumber);
           finishedFrames = 0;
           setNextRace(null);
         }
       }
       renderer.draw(race, dt, now / 1000);
+      if (captures.length > 0) {
+        // Justo después de dibujar: el lienzo WebGL todavía conserva la imagen de este fotograma
+        const pending = captures;
+        captures = [];
+        const shot = player ? null : recorder.export(race);
+        canvas.current!.toBlob(
+          (blob) => pending.forEach((resolve) => resolve({ replay: shot, screenshot: blob, fps: Math.round(fps) })),
+          "image/jpeg",
+          0.85,
+        );
+      }
       sound.current.update(race.player.speed, maxSpeed(race.config, 1), race.player.boosting);
       if (race.frame - lastHud >= 4 || race.frame < lastHud) {
         lastHud = race.frame;
@@ -112,6 +164,8 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
           countdown: race.countdown,
           phase: race.phase,
           results: standings.map((c) => ({ name: NAMES[c.id] ?? `Rival ${c.id}`, id: c.id })),
+          topSpeed: race.config.top_speed,
+          infinite: race.config.infinite_boost,
         });
         drawMinimap(minimap.current, race);
       }
@@ -120,6 +174,7 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
     renderer.ready.then(() => (raf = requestAnimationFrame(loop)));
 
     return () => {
+      onHandle?.(null);
       cancelAnimationFrame(raf);
       renderer.dispose();
       sound.current.dispose();
@@ -127,7 +182,8 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
       window.removeEventListener("keyup", up);
       window.removeEventListener("resize", onResize);
     };
-  }, [seed, preview]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed, preview, replay]);
 
   if (!hud) {
     return (
@@ -139,7 +195,7 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
     );
   }
 
-  const speedPct = Math.min(hud.speed / (config.top_speed * 1.35), 1);
+  const speedPct = Math.min(hud.speed / (hud.topSpeed * 1.35), 1);
   return (
     <div className="race">
       <canvas ref={canvas} />
@@ -169,9 +225,9 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
           {Math.round(hud.speed)}
           <span>km/h</span>
         </div>
-        <div className={`boost-bar ${config.infinite_boost ? "infinite" : ""}`}>
+        <div className={`boost-bar ${hud.infinite ? "infinite" : ""}`}>
           <span style={{ width: `${hud.boost * 100}%` }} />
-          <label>{config.infinite_boost ? "TURBO ∞" : "TURBO"}</label>
+          <label>{hud.infinite ? "TURBO ∞" : "TURBO"}</label>
         </div>
       </div>
 
@@ -191,7 +247,7 @@ export function RacingGame({ config, seed, preview }: LiveGame<RacingConfig>) {
         </div>
       )}
 
-      {!preview && (
+      {!preview && !replay && (
         <>
           <button
             className="race-sound"

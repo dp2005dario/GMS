@@ -2,6 +2,10 @@
 	handle_path /api/* {
 		reverse_proxy api:8000
 	}
+	# Telemetría de los juegos → servicio de ingesta en Go
+	handle_path /ingest/* {
+		reverse_proxy ingest:8081
+	}
 	handle /auth/* {
 		reverse_proxy keycloak:8080
 	}

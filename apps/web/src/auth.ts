@@ -42,10 +42,29 @@ export async function startDemo() {
   return body.studio;
 }
 
+function hadDemo() {
+  try {
+    return sessionStorage.getItem(DEMO_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+let renewing: Promise<string> | null = null;
+
+/** Pide un pase de demo nuevo (al caducar, o si la API se reinició y el anterior ya no vale). */
+export async function renewDemo(): Promise<string | null> {
+  if (!hadDemo()) return null;
+  renewing ??= startDemo().finally(() => (renewing = null));
+  await renewing;
+  return demoSession()?.token ?? null;
+}
+
 /** Token para llamar a la API: el de la demo o el de Keycloak. */
 export async function accessToken(): Promise<string | null> {
   const demo = demoSession();
   if (demo) return demo.token;
+  if (hadDemo()) return renewDemo();
   const user = await userManager.getUser();
   return user && !user.expired ? user.access_token : null;
 }

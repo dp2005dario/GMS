@@ -171,3 +171,22 @@ type GameCreate struct {
 	Engine    *string  `json:"engine,omitempty"`
 	Platforms []string `json:"platforms"`
 }
+
+// BugReport es un reporte de bug enviado desde el juego, con su repetición exacta.
+type BugReport struct {
+	ID            string         `json:"id"`
+	Number        int            `json:"number"`
+	Title         string         `json:"title"`
+	Description   *string        `json:"description"`
+	Severity      string         `json:"severity"`
+	Status        string         `json:"status"`
+	Environment   string         `json:"environment"`
+	Reporter      *string        `json:"reporter"`
+	ConfigVersion *int           `json:"config_version"`
+	GameKind      *string        `json:"game_kind"`
+	Frames        int            `json:"frames"`
+	ReplayHash    string         `json:"replay_hash"`
+	Client        map[string]any `json:"client"`
+	CreatedAt     time.Time      `json:"created_at"`
+	ScreenshotURL *string        `json:"screenshot_url"`
+}

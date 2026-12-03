@@ -2,6 +2,8 @@
  * Motor de «Cripta Cronos»: combate en una sala de mazmorra contra oleadas de esqueletos y un jefe.
  * Determinista (paso fijo 1/60 s, aleatoriedad con semilla). El dibujo y las animaciones solo leen el estado.
  */
+import * as dm from "../shared/detmath";
+import { type Snapshot, fromSnapshot, takeSnapshot } from "../shared/replay";
 import { rng } from "../shared/rng";
 
 export const STEP = 1 / 60;
@@ -55,6 +57,15 @@ const COMBO = [
 ];
 
 export class Dungeon {
+  /** Instantánea del estado completo (para grabar y reproducir partidas). */
+  snapshot(): Snapshot {
+    return takeSnapshot(this);
+  }
+
+  static restore(snapshot: Snapshot): Dungeon {
+    return fromSnapshot(Dungeon.prototype, snapshot);
+  }
+
   frame = 0;
   wave = 0;
   waveBreak = 2.5;
@@ -133,13 +144,13 @@ export class Dungeon {
   private spawnAtEdge(kind: EnemyKind) {
     const angle = this.random() * Math.PI * 2;
     const r = 9 + this.random() * 3;
-    this.spawn(kind, Math.cos(angle) * r, Math.sin(angle) * r);
+    this.spawn(kind, dm.cos(angle) * r, dm.sin(angle) * r);
   }
 
   private spawn(kind: EnemyKind, x: number, z: number) {
     const stats = KINDS[kind];
     const hp = kind === "boss" ? this.config.boss_hp : stats.hp * (1 + (this.wave - 1) * 0.08);
-    this.enemies.push({ id: this.nextId++, kind, x, z, facing: Math.atan2(this.hero.x - x, this.hero.z - z), hp, maxHp: hp, state: "spawn", t: 0, attack: "slash", flash: 0 });
+    this.enemies.push({ id: this.nextId++, kind, x, z, facing: dm.atan2(this.hero.x - x, this.hero.z - z), hp, maxHp: hp, state: "spawn", t: 0, attack: "slash", flash: 0 });
   }
 
   // ---------- Héroe ----------
@@ -158,14 +169,14 @@ export class Dungeon {
       if (h.respawn <= 0) Object.assign(h, { state: "idle", hp: 100, t: 0, invuln: 2, x: 0, z: 6 });
       return;
     }
-    const len = Math.hypot(input.x, input.z);
-    const dirX = len > 0 ? input.x / len : Math.sin(h.facing);
-    const dirZ = len > 0 ? input.z / len : Math.cos(h.facing);
+    const len = dm.hypot(input.x, input.z);
+    const dirX = len > 0 ? input.x / len : dm.sin(h.facing);
+    const dirZ = len > 0 ? input.z / len : dm.cos(h.facing);
 
     if (dodgePressed && h.dodgeCd <= 0 && h.state !== "dodge") {
       h.state = "dodge";
       h.t = 0;
-      h.facing = Math.atan2(dirX, dirZ);
+      h.facing = dm.atan2(dirX, dirZ);
       h.invuln = 0.42;
       h.dodgeCd = 0.75;
       this.events.push("dodge");
@@ -174,7 +185,7 @@ export class Dungeon {
     switch (h.state) {
       case "dodge": {
         const speed = 15 * (1 - h.t / 0.45);
-        this.moveHero(Math.sin(h.facing) * speed, Math.cos(h.facing) * speed);
+        this.moveHero(dm.sin(h.facing) * speed, dm.cos(h.facing) * speed);
         if (h.t > 0.45) h.state = "idle";
         break;
       }
@@ -184,8 +195,8 @@ export class Dungeon {
       case "attack": {
         const move = COMBO[h.combo];
         if (attackPressed) h.queued = true;
-        if (len > 0 && h.t < 0.12) h.facing = Math.atan2(dirX, dirZ); // se puede reorientar al empezar
-        if (h.t < move.at) this.moveHero(Math.sin(h.facing) * 2.5, Math.cos(h.facing) * 2.5); // pequeño paso adelante
+        if (len > 0 && h.t < 0.12) h.facing = dm.atan2(dirX, dirZ); // se puede reorientar al empezar
+        if (h.t < move.at) this.moveHero(dm.sin(h.facing) * 2.5, dm.cos(h.facing) * 2.5); // pequeño paso adelante
         if (!h.hitDone && h.t >= move.at * move.time) {
           h.hitDone = true;
           this.heroStrike(move);
@@ -198,14 +209,14 @@ export class Dungeon {
       }
       default:
         if (attackPressed) {
-          if (len > 0) h.facing = Math.atan2(dirX, dirZ);
+          if (len > 0) h.facing = dm.atan2(dirX, dirZ);
           else this.faceNearest();
           this.startAttack(0);
           break;
         }
         if (len > 0) {
           h.state = "run";
-          h.facing = turnTowards(h.facing, Math.atan2(dirX, dirZ), 14 * STEP);
+          h.facing = turnTowards(h.facing, dm.atan2(dirX, dirZ), 14 * STEP);
           this.moveHero(dirX * 7, dirZ * 7);
         } else h.state = "idle";
     }
@@ -223,7 +234,7 @@ export class Dungeon {
 
   private faceNearest() {
     const target = this.nearestEnemy(6);
-    if (target) this.hero.facing = Math.atan2(target.x - this.hero.x, target.z - this.hero.z);
+    if (target) this.hero.facing = dm.atan2(target.x - this.hero.x, target.z - this.hero.z);
   }
 
   private heroStrike(move: (typeof COMBO)[number]) {
@@ -233,8 +244,8 @@ export class Dungeon {
       if (e.state === "dead" || e.state === "spawn") continue;
       const dx = e.x - h.x;
       const dz = e.z - h.z;
-      const d = Math.hypot(dx, dz) - KINDS[e.kind].radius;
-      const angle = Math.abs(wrapAngle(Math.atan2(dx, dz) - h.facing));
+      const d = dm.hypot(dx, dz) - KINDS[e.kind].radius;
+      const angle = Math.abs(wrapAngle(dm.atan2(dx, dz) - h.facing));
       if (d > move.range || angle > move.arc / 2) continue;
       const crit = move.mult > 1.5;
       const amount = Math.round(this.config.hero_damage * move.mult);
@@ -244,7 +255,7 @@ export class Dungeon {
       this.hits.push({ x: e.x, z: e.z, amount, crit, onHero: false });
       // Retroceso; el jefe apenas se inmuta
       const push = e.kind === "boss" ? 0.15 : crit ? 2.4 : 0.9;
-      const l = Math.hypot(dx, dz) || 1;
+      const l = dm.hypot(dx, dz) || 1;
       e.x += (dx / l) * push;
       e.z += (dz / l) * push;
       if (e.hp <= 0) {
@@ -290,7 +301,7 @@ export class Dungeon {
     } else if (h.state !== "attack" || h.combo < 2) {
       h.state = "hit";
       h.t = 0;
-      const l = Math.hypot(h.x - fromX, h.z - fromZ) || 1;
+      const l = dm.hypot(h.x - fromX, h.z - fromZ) || 1;
       h.x += ((h.x - fromX) / l) * 0.8;
       h.z += ((h.z - fromZ) / l) * 0.8;
     }
@@ -306,7 +317,7 @@ export class Dungeon {
     e.flash = Math.max(0, e.flash - STEP);
     const dx = h.x - e.x;
     const dz = h.z - e.z;
-    const dist = Math.hypot(dx, dz);
+    const dist = dm.hypot(dx, dz);
     const speed = s.speed * this.config.enemy_speed;
     const windup = s.windup / Math.sqrt(this.config.enemy_speed);
     const heroDown = h.state === "dead";
@@ -321,7 +332,7 @@ export class Dungeon {
       case "dead":
         break;
       case "chase": {
-        e.facing = turnTowards(e.facing, Math.atan2(dx, dz), 8 * STEP);
+        e.facing = turnTowards(e.facing, dm.atan2(dx, dz), 8 * STEP);
         if (heroDown) break;
         if (e.kind === "mage") {
           // El mago mantiene la distancia y dispara orbes
@@ -342,7 +353,7 @@ export class Dungeon {
         break;
       }
       case "windup":
-        if (e.attack !== "spin") e.facing = turnTowards(e.facing, Math.atan2(dx, dz), 3 * STEP);
+        if (e.attack !== "spin") e.facing = turnTowards(e.facing, dm.atan2(dx, dz), 3 * STEP);
         if (e.t >= windup) {
           this.setState(e, "strike");
           this.resolveEnemyAttack(e, dist);
@@ -371,11 +382,11 @@ export class Dungeon {
       this.orbs.push({ id: this.nextId++, x: e.x, z: e.z, vx: ((h.x - e.x) / l) * 9, vz: ((h.z - e.z) / l) * 9, life: 3 });
       this.events.push("cast");
     } else if (e.attack === "slam") {
-      this.waves.push({ id: this.nextId++, x: e.x + Math.sin(e.facing) * 2, z: e.z + Math.cos(e.facing) * 2, r: 0.5, hit: false });
+      this.waves.push({ id: this.nextId++, x: e.x + dm.sin(e.facing) * 2, z: e.z + dm.cos(e.facing) * 2, r: 0.5, hit: false });
       this.events.push("slam");
       if (dist < s.range + 0.8) this.damageHero(s.damage, e.x, e.z);
     } else if (e.attack === "slash") {
-      const angle = Math.abs(wrapAngle(Math.atan2(h.x - e.x, h.z - e.z) - e.facing));
+      const angle = Math.abs(wrapAngle(dm.atan2(h.x - e.x, h.z - e.z) - e.facing));
       if (dist < s.range + 0.5 && angle < 1.2) this.damageHero(s.damage, e.x, e.z);
     }
   }
@@ -399,13 +410,13 @@ export class Dungeon {
       o.x += o.vx * STEP;
       o.z += o.vz * STEP;
       o.life -= STEP;
-      if (Math.hypot(o.x - h.x, o.z - h.z) < 0.9 && this.damageHero(KINDS.mage.damage, o.x - o.vx, o.z - o.vz)) o.life = 0;
+      if (dm.hypot(o.x - h.x, o.z - h.z) < 0.9 && this.damageHero(KINDS.mage.damage, o.x - o.vx, o.z - o.vz)) o.life = 0;
       if (Math.abs(o.x) > ROOM || Math.abs(o.z) > ROOM) o.life = 0;
     }
     this.orbs = this.orbs.filter((o) => o.life > 0);
     for (const w of this.waves) {
       w.r += 11 * STEP;
-      const d = Math.hypot(h.x - w.x, h.z - w.z);
+      const d = dm.hypot(h.x - w.x, h.z - w.z);
       if (!w.hit && Math.abs(d - w.r) < 0.7) {
         w.hit = this.damageHero(KINDS.boss.damage * 0.6, w.x, w.z) || w.hit;
       }
@@ -422,7 +433,7 @@ export class Dungeon {
         const min = KINDS[a.kind].radius + KINDS[b.kind].radius;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
-        const d = Math.hypot(dx, dz);
+        const d = dm.hypot(dx, dz);
         if (d > 0 && d < min) {
           const push = (min - d) / 2;
           a.x -= (dx / d) * push;
@@ -439,7 +450,7 @@ export class Dungeon {
     let bestD = range;
     for (const e of this.enemies) {
       if (e.state === "dead") continue;
-      const d = Math.hypot(e.x - this.hero.x, e.z - this.hero.z);
+      const d = dm.hypot(e.x - this.hero.x, e.z - this.hero.z);
       if (d < bestD) [best, bestD] = [e, d];
     }
     return best;
@@ -450,7 +461,7 @@ export class Dungeon {
     const h = this.hero;
     const boss = this.boss;
     if (boss) {
-      const d = Math.hypot(boss.x - h.x, boss.z - h.z);
+      const d = dm.hypot(boss.x - h.x, boss.z - h.z);
       const danger = boss.state === "windup" || (boss.state === "strike" && boss.attack === "spin");
       // Se aparta del golpe del jefe y vuelve a atacarle cuando se recupera
       if (danger && d < 6.5) return { x: h.x - boss.x, z: h.z - boss.z, attack: false, dodge: d < 4.5 && h.dodgeCd <= 0 };
@@ -460,7 +471,7 @@ export class Dungeon {
     if (!target) return { x: -h.x * 0.3, z: (4 - h.z) * 0.3, attack: false, dodge: false };
     const dx = target.x - h.x;
     const dz = target.z - h.z;
-    const d = Math.hypot(dx, dz);
+    const d = dm.hypot(dx, dz);
     const reach = KINDS[target.kind].radius + 1.8;
     if (d > reach) return { x: dx, z: dz, attack: false, dodge: false };
     return { x: dx, z: dz, attack: this.frame % 14 < 7, dodge: false };
@@ -478,7 +489,7 @@ export function resolveCollision(x: number, z: number, radius: number) {
   for (const [px, pz] of PILLARS) {
     const dx = x - px;
     const dz = z - pz;
-    const d = Math.hypot(dx, dz);
+    const d = dm.hypot(dx, dz);
     const min = PILLAR_RADIUS + radius;
     if (d < min && d > 0) {
       x = px + (dx / d) * min;

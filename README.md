@@ -85,7 +85,7 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | 0 · Cimientos | ✅ Hecha |
 | 1 · Núcleo: estudios, juegos, builds, crónica, CLI, web, eventos en tiempo real | ✅ Hecha |
 | 2 · Demo viva: carreras y mazmorra 3D, SDK, LiveOps con doble llave, modo demo sin registro | ✅ Hecha |
-| 3 · QA y telemetría | 🟢 Siguiente |
+| 3 · QA y telemetría: bugs con repetición exacta, `gms reproduce`, matemáticas deterministas, telemetría en Go y prueba de carga ✅ · notas de voz | 🟡 En curso |
 | 4 · Despliegues: canary y rollback | ⚪ Pendiente |
 | 5 · Assets, equipo y portada | ⚪ Pendiente |
 | 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
@@ -123,7 +123,26 @@ docker compose up -d --build
 4. Fuera del corredor seguro, o en parámetros críticos, el cambio necesita **una segunda persona** (doble llave).
 5. «Revertir configuración» vuelve a la versión anterior al instante.
 
-Las demos son **deterministas** (paso de física fijo y semilla): la misma semilla, configuración y entradas producen exactamente la misma partida. Es la base de la reproducción de bugs de la fase 3.
+Las demos son **deterministas** (paso de física fijo y semilla): la misma semilla, configuración y entradas producen exactamente la misma partida.
+
+### Reportar un bug y revivirlo
+
+1. Dentro del juego, pulsa **Reportar bug** (o **F8**). En ese instante se guarda la **repetición exacta** de los últimos ~60 s (estado inicial, entrada del jugador en cada fotograma y cada cambio de LiveOps) y una captura.
+2. El estudio lo ve al momento en la pestaña **QA**, con aviso en tiempo real.
+3. El visor reproduce la partida fotograma a fotograma (pausa, ← →, 0,25×–4×, línea de tiempo) y al final compara la **huella del estado**: si coincide, lo que ves es bit a bit lo que vio el jugador.
+4. Desde la terminal: `gms bugs` y `gms reproduce 12`.
+
+No se graba vídeo: una repetición de un minuto ocupa unos pocos KB comprimida. Para que sea idéntica en cualquier navegador, la física usa **matemáticas deterministas** propias (ver ADR 0006).
+
+### Telemetría y prueba de carga
+
+Los juegos envían eventos con el SDK (`gms.track("death", oleada)`); el servicio **gms-ingest (Go)** los recibe y los agrega por minuto en Redis. La pestaña **Telemetría** muestra jugadores, eventos y FPS en directo. En la demo hay jugadores simulados para que nunca esté vacía.
+
+```bash
+cd infra
+# 2.000 jugadores durante 3 minutos (crea antes una clave en LiveOps → Claves)
+docker compose --profile load run --rm k6 run /scripts/telemetria.js -e GMS_KEY=gms_prod_… -e PLAYERS=2000
+```
 
 ```ts
 import { GMS } from "@gms/sdk";
@@ -137,7 +156,8 @@ await gms.start();
 ```
 apps/        web y portada (TypeScript)
 edge/        Cloudflare Workers
-services/    api (Python) · ingest (Go) · workers
+services/    api (Python) · ingest (Go, telemetría) · workers
+load/        pruebas de carga (k6)
 cli/         CLI gms (Go)
 sdk/         SDK para los juegos
 infra/       docker-compose, Caddy, PostgreSQL
@@ -160,6 +180,9 @@ Abre http://localhost:8090/api/docs, pulsa **Authorize** y crea una cuenta o ini
 | `GET` | `…/builds` · `…/builds/{id}` | Historial de builds y enlace de descarga temporal |
 | `GET` | `/v1/studios/{id}/audit` | Crónica del estudio |
 | `GET` | `/v1/studios/{id}/audit/verify` | Comprueba que nadie ha alterado la crónica |
+| `POST` | `/v1/runtime/reports` | El juego reporta un bug con su repetición (clave de entorno, máx. 30/hora) |
+| `GET` | `…/reports` · `…/reports/{n}` · `…/reports/{n}/replay` | Bugs del juego, detalle y repetición |
+| `PATCH` | `…/reports/{n}` | Marcar resuelto, «no se arreglará» o reabrir |
 
 ## CLI `gms`
 
@@ -171,6 +194,8 @@ gms login               # inicia sesión desde el navegador (flujo de dispositiv
 gms init --game ecos-del-vacio          # conecta la carpeta con un juego (crea gms.yaml)
 gms build push dist/juego.zip -p steam -v 0.4.2   # hash, registro, subida y verificación
 gms build list
+gms bugs                # bugs abiertos del juego
+gms reproduce 12        # descarga la repetición del bug #12 y la abre en el visor
 ```
 
 En CI se usa la variable `GMS_TOKEN` en lugar de `gms login`.
