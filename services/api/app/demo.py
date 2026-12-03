@@ -101,6 +101,10 @@ BUGS = {
     ],
 }
 
+# Nota de voz de Elena en el bug de la mazmorra. Voz sintetizada con Piper (voz «davefx», CC0);
+# el worker de IA la transcribe con Whisper igual que una nota real.
+VOICES = {"dungeon-boss": ("elena-voz.webm", 7.7)}
+
 RACING = [
     ("top_speed", "Velocidad máxima", "km/h", 120, 360, 180, 260, 220),
     ("boost_power", "Potencia del turbo", None, 0, 2, 0.6, 1.3, 1),
@@ -397,6 +401,16 @@ async def _seed_bugs(session, studio_id, game, envs, team, storage, now) -> None
         except Exception:  # noqa: BLE001 - sin almacenamiento la demo funciona igual (sin repetición)
             log.warning("No se pudo subir la repetición de demo", exc_info=True)
         name = next(n for e, n, _ in TEAM if e == email)
+        voice_key, voice_seconds = None, None
+        if fixture in VOICES:
+            voice_file, voice_seconds = VOICES[fixture]
+            voice_key = f"studios/{studio_id}/games/{game.id}/reports/{number}-demo/voice"
+            try:
+                audio = (REPLAYS / voice_file).read_bytes()
+                await anyio.to_thread.run_sync(storage.put_object, voice_key, audio, "audio/webm")
+            except Exception:  # noqa: BLE001
+                log.warning("No se pudo subir la nota de voz de demo", exc_info=True)
+                voice_key = None
         report = BugReport(
             studio_id=studio_id,
             game_id=game.id,
@@ -413,6 +427,9 @@ async def _seed_bugs(session, studio_id, game, envs, team, storage, now) -> None
             replay_hash=replay["finalHash"],
             client={"browser": "Chrome 142 · Windows", "viewport": "1920×1080", "fps": 60},
             created_at=now - timedelta(hours=hours),
+            voice_key=voice_key,
+            voice_seconds=voice_seconds if voice_key else None,
+            transcript_status="pending" if voice_key else "none",
         )
         session.add(report)
         await session.flush()
@@ -440,14 +457,22 @@ def _fixture_hashes() -> set[str]:
 
 
 async def _replays_current(session: AsyncSession) -> bool:
-    stored = await session.scalars(
-        select(BugReport.replay_hash).join(Studio, Studio.id == BugReport.studio_id).where(Studio.slug == DEMO_SLUG)
-    )
-    return _fixture_hashes() <= set(stored)
+    """¿El estudio de demo tiene el contenido de ejemplo de esta versión (repeticiones y notas de voz)?"""
+    rows = (
+        await session.execute(
+            select(BugReport.replay_hash, BugReport.voice_key)
+            .join(Studio, Studio.id == BugReport.studio_id)
+            .where(Studio.slug == DEMO_SLUG)
+        )
+    ).all()
+    voices = sum(1 for _, voice in rows if voice)
+    return _fixture_hashes() <= {h for h, _ in rows} and voices >= len(VOICES)
 
 
 async def ensure_seeded(force: bool = False) -> None:
     async with _system_sessionmaker()() as session, session.begin():
+        # Un solo restablecimiento a la vez (tarea nocturna, arranque, varios procesos de la API…)
+        await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('gms-demo-seed'))"))
         created = await session.scalar(select(Studio.created_at).where(Studio.slug == DEMO_SLUG))
         # Si el PC estaba apagado a las 04:00, el restablecimiento se hace al arrancar.
         # También si las repeticiones de ejemplo cambiaron (nueva versión de la física de las demos).

@@ -106,6 +106,15 @@ async def report_bug(
         if not (screenshot.startswith(b"\xff\xd8") or screenshot.startswith(b"\x89PNG")):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La captura debe ser JPEG o PNG")
 
+    voice = None
+    if body.voice:
+        try:
+            voice = base64.b64decode(body.voice.split(",")[-1], validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nota de voz no válida") from None
+        if audio_type(voice) is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La nota de voz debe ser WebM, Ogg, MP4 o WAV")
+
     recent = await session.scalar(
         select(func.count())
         .select_from(BugReport)
@@ -127,6 +136,8 @@ async def report_bug(
     if screenshot:
         kind = "image/png" if screenshot.startswith(b"\x89PNG") else "image/jpeg"
         await anyio.to_thread.run_sync(storage.put_object, f"{prefix}/screenshot", screenshot, kind)
+    if voice:
+        await anyio.to_thread.run_sync(storage.put_object, f"{prefix}/voice", voice, audio_type(voice))
     report = BugReport(
         id=report_id,
         studio_id=game.studio_id,
@@ -144,6 +155,10 @@ async def report_bug(
         replay_hash=str(replay["finalHash"])[:16],
         screenshot_key=f"{prefix}/screenshot" if screenshot else None,
         client={k: v for k, v in list(body.client.items())[:12] if isinstance(v, str | int | float | bool)},
+        voice_key=f"{prefix}/voice" if voice else None,
+        voice_seconds=body.voice_seconds,
+        # El worker de IA (Whisper) recoge los pendientes y los transcribe
+        transcript_status="pending" if voice else "none",
     )
     session.add(report)
     await session.flush()
@@ -161,6 +176,20 @@ async def report_bug(
             "severity": report.severity,
             "env": environment.name,
             "reporter": report.reporter,
+            "voice": bool(voice),
         },
     )
     return {"id": report.id, "number": number}
+
+
+def audio_type(data: bytes) -> str | None:
+    """Reconoce el formato por sus primeros bytes (no por lo que diga el cliente)."""
+    if data.startswith(b"\x1aE\xdf\xa3"):
+        return "audio/webm"
+    if data.startswith(b"OggS"):
+        return "audio/ogg"
+    if data[4:8] == b"ftyp":
+        return "audio/mp4"
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        return "audio/wav"
+    return None

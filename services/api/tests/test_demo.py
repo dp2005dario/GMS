@@ -160,3 +160,14 @@ def test_demo_is_rebuilt_when_its_replays_change(client):
     asyncio.run(demo.ensure_seeded())
     hashes = {r["replay_hash"] for r in sql(OWNER_URL, "SELECT replay_hash FROM bug_reports")}
     assert "antigua000000000" not in hashes
+
+
+def test_demo_dungeon_bug_has_a_voice_note_waiting_for_whisper(client):
+    asyncio.run(demo.ensure_seeded())  # una demo sin notas de voz se considera desactualizada
+    headers = visitor(client)
+    studio = client.get("/v1/studios", headers=headers).json()[0]
+    games = {g["slug"]: g for g in client.get(f"/v1/studios/{studio['id']}/games", headers=headers).json()}
+    base = f"/v1/studios/{studio['id']}/games/{games['cripta-cronos']['id']}"
+    bug = client.get(f"{base}/reports/1", headers=headers).json()
+    assert bug["voice_url"] and bug["voice_seconds"] == 7.7
+    assert bug["transcript_status"] in ("pending", "done")

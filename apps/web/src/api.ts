@@ -78,6 +78,11 @@ export type BugReport = {
   created_at: string;
   closed_at: string | null;
   screenshot_url: string | null;
+  voice_url: string | null;
+  voice_seconds: number | null;
+  transcript: string | null;
+  transcript_lang: string | null;
+  transcript_status: "none" | "pending" | "done" | "failed";
 };
 export type TelemetryPoint = {
   minute: string;

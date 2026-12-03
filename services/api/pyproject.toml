@@ -17,6 +17,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3", "ruff>=0.8"]
+# Worker de IA (transcripción de notas de voz). Pesa ~200 MB: solo lo instala su imagen.
+ai = ["faster-whisper>=1.1,<2", "av>=11,<16"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

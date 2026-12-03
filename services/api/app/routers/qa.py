@@ -40,9 +40,15 @@ async def _out(session: AsyncSession, report: BugReport, storage: Storage | None
     environment = await session.get(Environment, report.environment_id)
     out = BugReportOut.model_validate(report).model_dump()
     out["environment"] = environment.name if environment else ""
+    if report.voice_seconds is not None:
+        out["voice_seconds"] = round(report.voice_seconds, 1)
     if storage and report.screenshot_key:
         out["screenshot_url"] = await anyio.to_thread.run_sync(
             storage.presign_get, report.screenshot_key, settings.upload_url_ttl_s, f"bug-{report.number}.jpg"
+        )
+    if storage and report.voice_key:
+        out["voice_url"] = await anyio.to_thread.run_sync(
+            storage.presign_get, report.voice_key, settings.upload_url_ttl_s, f"bug-{report.number}-voz"
         )
     return out
 

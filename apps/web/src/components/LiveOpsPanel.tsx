@@ -139,7 +139,7 @@ export function LiveOpsPanel({ studio, game, env, me, refreshKey, notify }: Prop
           )}
         </div>
         {previewKey ? (
-          <iframe title="Demo en vivo" src={`/play?preview=1#key=${previewKey}`} />
+          <iframe title="Demo en vivo" src={`/play?preview=1#key=${previewKey}`} allow="microphone; fullscreen" />
         ) : (
           <div className="preview-empty">La vista previa necesita una clave del entorno (solo administradores).</div>
         )}

@@ -101,6 +101,7 @@ export function QaPanel({ studio, game, refreshKey, selected, onSelect, notify }
                 {r.reporter ?? "Jugador"} · {r.environment} · {relativeTime(r.created_at)}
               </span>
             </span>
+            {r.transcript_status !== "none" && <span className="badge" title="Con nota de voz">🎙</span>}
             {r.status !== "open" && <span className="badge">{STATUS[r.status]}</span>}
           </button>
         ))}
@@ -150,6 +151,28 @@ export function QaPanel({ studio, game, refreshKey, selected, onSelect, notify }
                 )}
               </div>
               {detail.description && <p className="qa-description">{detail.description}</p>}
+              {detail.voice_url && (
+                <div className="qa-voice">
+                  <span className="eyebrow">
+                    Nota de voz{detail.voice_seconds ? ` · ${detail.voice_seconds.toFixed(1)} s` : ""}
+                  </span>
+                  <audio src={detail.voice_url} controls preload="none" />
+                  {detail.transcript_status === "pending" && (
+                    <p className="muted transcribing">
+                      <span className="live-dot" /> Whisper la está transcribiendo…
+                    </p>
+                  )}
+                  {detail.transcript_status === "done" && (
+                    <blockquote className="qa-transcript">
+                      {detail.transcript}
+                      <span className="muted"> — transcrito con Whisper{detail.transcript_lang ? ` (${detail.transcript_lang})` : ""}</span>
+                    </blockquote>
+                  )}
+                  {detail.transcript_status === "failed" && (
+                    <p className="status problem">No se pudo transcribir la nota (el audio sigue disponible).</p>
+                  )}
+                </div>
+              )}
               <dl className="qa-facts">
                 <dt>Estado</dt>
                 <dd>{STATUS[detail.status]}</dd>

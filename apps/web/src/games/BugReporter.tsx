@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { BugCapture, GameHandle } from "./shared/types";
+import { VoiceNote, type Voice } from "./VoiceNote";
 
 const SEVERITIES = [
   { id: "low", label: "Baja" },
@@ -35,6 +36,7 @@ export function BugReporter({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<Sent>(null);
+  const [voice, setVoice] = useState<Voice | null>(null);
 
   const open = async () => {
     if (!handle || capture) return;
@@ -62,6 +64,7 @@ export function BugReporter({
     setPreview(null);
     setTitle("");
     setDescription("");
+    setVoice(null);
   };
 
   const submit = async () => {
@@ -74,13 +77,15 @@ export function BugReporter({
         method: "POST",
         headers: { "Content-Type": "application/json", "X-GMS-Key": apiKey },
         body: JSON.stringify({
-          title,
+          title: title.trim().length >= 3 ? title : "Nota de voz",
           description: description || null,
           severity,
           reporter: reporter || null,
           config_version: configVersion,
           replay: capture.replay,
           screenshot: capture.screenshot ? await toBase64(capture.screenshot) : null,
+          voice: voice ? await toBase64(voice.blob) : null,
+          voice_seconds: voice?.seconds ?? null,
           client: {
             browser: navigator.userAgent.slice(0, 160),
             screen: `${window.screen.width}×${window.screen.height}`,
@@ -128,12 +133,13 @@ export function BugReporter({
             {preview && <img src={preview} alt="Captura del momento del reporte" />}
             <label>
               Qué ha pasado
-              <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Ej.: el coche atraviesa el muro en la curva 3" required minLength={3} />
+              <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Ej.: el coche atraviesa el muro en la curva 3" required={!voice} minLength={3} />
             </label>
             <label>
               Detalles <span className="muted">(opcional)</span>
               <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} rows={3} placeholder="Qué esperabas que pasara, qué hiciste justo antes…" />
             </label>
+            <VoiceNote value={voice} onChange={setVoice} />
             <div className="bug-row">
               <fieldset>
                 <legend>Gravedad</legend>
@@ -155,7 +161,7 @@ export function BugReporter({
               <button type="button" className="ghost-button" onClick={close}>
                 Cancelar
               </button>
-              <button className="primary" disabled={busy || title.trim().length < 3 || !capture.replay}>
+              <button className="primary" disabled={busy || (title.trim().length < 3 && !voice) || !capture.replay}>
                 {busy ? "Enviando…" : "Enviar reporte"}
               </button>
             </div>

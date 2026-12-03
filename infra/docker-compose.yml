@@ -107,6 +107,27 @@ services:
       api:
         condition: service_started
 
+  # IA: transcribe las notas de voz de los bugs con Whisper (modelo «small», en CPU, sin enviar audio fuera)
+  worker-ai:
+    build:
+      context: ../services/api
+      dockerfile: Dockerfile.ai
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/gms
+      STORAGE_URL: http://storage:9000
+      STORAGE_PUBLIC_URL: http://localhost:9000
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      WHISPER_MODEL: small
+    volumes:
+      - whispermodels:/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+
   web:
     build:
       context: ..
@@ -147,6 +168,7 @@ services:
       - caddy
 
 volumes:
+  whispermodels:
   pgdata:
   redisdata:
   storagedata:

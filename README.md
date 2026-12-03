@@ -85,8 +85,8 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | 0 · Cimientos | ✅ Hecha |
 | 1 · Núcleo: estudios, juegos, builds, crónica, CLI, web, eventos en tiempo real | ✅ Hecha |
 | 2 · Demo viva: carreras y mazmorra 3D, SDK, LiveOps con doble llave, modo demo sin registro | ✅ Hecha |
-| 3 · QA y telemetría: bugs con repetición exacta, `gms reproduce`, matemáticas deterministas, telemetría en Go y prueba de carga ✅ · notas de voz | 🟡 En curso |
-| 4 · Despliegues: canary y rollback | ⚪ Pendiente |
+| 3 · QA y telemetría: bugs con repetición exacta y nota de voz (Whisper), `gms reproduce`, matemáticas deterministas, telemetría en Go y prueba de carga | ✅ Hecha |
+| 4 · Despliegues: canary y rollback | 🟢 Siguiente |
 | 5 · Assets, equipo y portada | ⚪ Pendiente |
 | 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
 
@@ -131,6 +131,7 @@ Las demos son **deterministas** (paso de física fijo y semilla): la misma semil
 2. El estudio lo ve al momento en la pestaña **QA**, con aviso en tiempo real.
 3. El visor reproduce la partida fotograma a fotograma (pausa, ← →, 0,25×–4×, línea de tiempo) y al final compara la **huella del estado**: si coincide, lo que ves es bit a bit lo que vio el jugador.
 4. Desde la terminal: `gms bugs` y `gms reproduce 12`.
+5. El jugador puede **contarlo con su voz** (hasta 60 s). Un worker de IA lo transcribe con **Whisper en local**: la voz no sale del servidor.
 
 No se graba vídeo: una repetición de un minuto ocupa unos pocos KB comprimida. Para que sea idéntica en cualquier navegador, la física usa **matemáticas deterministas** propias (ver ADR 0006).
 
@@ -216,7 +217,7 @@ Los tests comprueban, entre otras cosas, que un estudio no puede ver los datos d
 
 <div align="center">
 
-Modelos 3D de [Kenney](https://kenney.nl) y [KayKit](https://kaylousberg.com) (licencia CC0).
+Modelos 3D de [Kenney](https://kenney.nl) y [KayKit](https://kaylousberg.com) (licencia CC0). La nota de voz de ejemplo de la demo está sintetizada con [Piper](https://github.com/OHF-Voice/piper1-gpl) (voz «davefx», CC0).
 Proyecto personal de portfolio. Steam, PlayStation y Nintendo Switch son marcas de sus respectivos propietarios; GMS no está afiliado a ellos.
 
 </div>

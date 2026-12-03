@@ -182,3 +182,8 @@ class BugReport(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    voice_key: Mapped[str | None] = mapped_column(String(300))
+    voice_seconds: Mapped[float | None]
+    transcript: Mapped[str | None] = mapped_column(String(4000))
+    transcript_lang: Mapped[str | None] = mapped_column(String(8))
+    transcript_status: Mapped[str] = mapped_column(String(10), default="none")

@@ -74,3 +74,66 @@ def test_other_studios_cannot_see_reports(client):
     stranger = as_user("intruso@qa.dev")
     client.post("/v1/studios", json={"name": "Intrusos QA"}, headers=stranger)
     assert client.get(f"{base}/reports", headers=stranger).status_code == 404
+
+
+WEBM = base64.b64encode(b"\x1aE\xdf\xa3" + b"\x00" * 64).decode()
+
+
+class FakeTranscriber:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.calls = 0
+
+    def transcribe(self, path):
+        from app.workers.transcribe import Transcript
+
+        self.calls += 1
+        with open(path, "rb") as f:
+            assert f.read(4) == b"\x1aE\xdf\xa3"  # recibe el audio tal cual se subió
+        if self.fail:
+            raise RuntimeError("audio corrupto")
+        return Transcript(text="El jefe me golpea a través del pilar", language="es")
+
+
+def run_worker(transcriber):
+    import asyncio
+
+    from app.workers.transcribe import process_one
+
+    async def drain():
+        n = 0
+        while await process_one(transcriber, FAKE_STORAGE):
+            n += 1
+        return n
+
+    return asyncio.run(drain())
+
+
+def test_voice_note_is_stored_and_transcribed_by_the_worker(client):
+    studio, base, key = setup(client, "QA Voz")
+    created = report(client, key, voice=WEBM, voice_seconds=4.5)
+    assert created.status_code == 201
+    pending = client.get(f"{base}/reports/1", headers=LEAD).json()
+    assert pending["transcript_status"] == "pending" and pending["voice_url"] and pending["voice_seconds"] == 4.5
+
+    fake = FakeTranscriber()
+    assert run_worker(fake) >= 1 and fake.calls >= 1
+    done = client.get(f"{base}/reports/1", headers=LEAD).json()
+    assert done["transcript_status"] == "done" and done["transcript_lang"] == "es"
+    assert "pilar" in done["transcript"]
+    audit = client.get(f"/v1/studios/{studio['id']}/audit", headers=LEAD).json()
+    items = audit["items"] if isinstance(audit, dict) else audit
+    assert any(e["action"] == "bug.transcribed" for e in items)
+
+
+def test_a_broken_voice_note_does_not_stop_the_worker(client):
+    _, base, key = setup(client, "QA Voz Rota")
+    report(client, key, voice=WEBM)
+    run_worker(FakeTranscriber(fail=True))
+    assert client.get(f"{base}/reports/1", headers=LEAD).json()["transcript_status"] == "failed"
+
+
+def test_voice_must_be_real_audio(client):
+    _, _, key = setup(client, "QA Voz Falsa")
+    assert report(client, key, voice=base64.b64encode(b"<script>").decode()).status_code == 422
+    assert report(client, key).json()["number"] == 1  # sin voz sigue funcionando

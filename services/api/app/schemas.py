@@ -265,6 +265,8 @@ class BugReportIn(BaseModel):
     replay: dict = Field(description="Repetición exacta de los últimos segundos (formato v1 de las demos)")
     screenshot: str | None = Field(default=None, max_length=3_000_000, description="JPEG o PNG en base64")
     client: dict = Field(default_factory=dict, description="Navegador, pantalla, FPS…")
+    voice: str | None = Field(default=None, max_length=2_000_000, description="Nota de voz (webm/ogg/mp4) en base64")
+    voice_seconds: float | None = Field(default=None, ge=0, le=90)
 
 
 class BugReportCreated(BaseModel):
@@ -291,6 +293,11 @@ class BugReportOut(BaseModel):
     created_at: datetime
     closed_at: datetime | None
     screenshot_url: str | None = None
+    voice_url: str | None = None
+    voice_seconds: float | None = None
+    transcript: str | None = None
+    transcript_lang: str | None = None
+    transcript_status: str = "none"
 
 
 class BugReportUpdate(BaseModel):

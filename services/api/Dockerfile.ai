@@ -1,0 +1,14 @@
+# Worker de IA: transcribe las notas de voz de los reportes de bugs con Whisper (en local, sin servicios externos).
+FROM python:3.12-slim
+
+WORKDIR /srv
+COPY pyproject.toml .
+COPY app ./app
+RUN pip install --no-cache-dir ".[ai]"
+
+RUN useradd --create-home gms && mkdir -p /models && chown gms /models
+USER gms
+# El modelo se descarga la primera vez en este volumen y se reutiliza después
+ENV WHISPER_CACHE=/models
+
+CMD ["python", "-m", "app.workers.transcribe"]
