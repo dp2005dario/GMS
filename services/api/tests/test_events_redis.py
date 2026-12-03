@@ -59,3 +59,19 @@ def test_publisher_and_studio_stream_end_to_end(client, monkeypatch):
     assert "game.created" in types and "studio.created" in types
     assert all(e["payload"].get("name") != "Ajeno Real" for e in received)  # nada de otro estudio
     assert theirs["id"] != mine["id"]
+
+
+def test_idle_stream_sends_pings_instead_of_timing_out(monkeypatch):
+    """Sin eventos, XREAD espera más que el timeout por defecto de redis-py (5 s): debe dar un ping, no fallar."""
+    monkeypatch.setattr(events.settings, "redis_url", REDIS_URL)
+    monkeypatch.setattr(events, "STREAM_BLOCK_MS", 6_000)
+    monkeypatch.setattr(events, "STREAM_SOCKET_TIMEOUT_S", 16)
+
+    async def first_event():
+        stream = events.stream_for_studio(UUID("00000000-0000-0000-0000-000000000000"))
+        try:
+            return await asyncio.wait_for(anext(stream), timeout=15)
+        finally:
+            await stream.aclose()
+
+    assert asyncio.run(first_event()) == {"type": "ping"}

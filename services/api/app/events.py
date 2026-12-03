@@ -22,6 +22,10 @@ from app.config import settings
 
 STREAM = "gms:events"
 STREAM_MAXLEN = 100_000  # Redis recorta lo más antiguo; el histórico completo vive en la crónica.
+# La web espera eventos con XREAD bloqueante. El timeout de lectura del socket debe ser mayor que la
+# espera: redis-py 8 trae 5 s por defecto y cortaba cada XREAD de 15 s con un TimeoutError.
+STREAM_BLOCK_MS = 15_000
+STREAM_SOCKET_TIMEOUT_S = STREAM_BLOCK_MS / 1000 + 10
 log = logging.getLogger("gms.events")
 
 
@@ -125,11 +129,11 @@ async def _sleep(stop: asyncio.Event, seconds: float) -> None:
 
 
 async def stream_for_studio(studio_id: UUID, last_id: str = "$") -> AsyncIterator[dict]:
-    """Eventos de un estudio en tiempo real (para la web). Bloquea hasta 15 s por lectura."""
-    client = redis.from_url(settings.redis_url, decode_responses=True)
+    """Eventos de un estudio en tiempo real (para la web). Bloquea hasta STREAM_BLOCK_MS por lectura."""
+    client = redis.from_url(settings.redis_url, decode_responses=True, socket_timeout=STREAM_SOCKET_TIMEOUT_S)
     try:
         while True:
-            result = await client.xread({STREAM: last_id}, block=15_000, count=100)
+            result = await client.xread({STREAM: last_id}, block=STREAM_BLOCK_MS, count=100)
             if not result:
                 yield {"type": "ping"}
                 continue
