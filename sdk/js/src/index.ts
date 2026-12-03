@@ -31,6 +31,30 @@ export type GMSOptions = {
   fetch?: typeof fetch;
 };
 
+export type ReleaseInfo = {
+  platform: string;
+  channel: "stable" | "canary";
+  build_number: number;
+  version: string | null;
+  telemetry_version: string;
+  download_url: string;
+  sha256: string;
+};
+
+/** Identificador estable del jugador en este dispositivo (decide si le toca la versión nueva). */
+export function playerId(): string {
+  const key = "gms.player";
+  try {
+    const stored = globalThis.localStorage?.getItem(key);
+    if (stored) return stored;
+    const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+    globalThis.localStorage?.setItem(key, id);
+    return id;
+  } catch {
+    return "anonimo";
+  }
+}
+
 export type TrackedEvent = { type: string; v?: number; data?: Record<string, unknown> };
 
 const MAX_QUEUE = 2000;
@@ -39,6 +63,8 @@ const MAX_BATCH = 200;
 /** Cola de eventos con envío por lotes, reintento y límite de memoria. */
 export class Telemetry {
   readonly session: string;
+  /** Versión del juego con la que se juega («0.3.2+7»): GMS compara versiones durante un lanzamiento. */
+  version: string | null = null;
   private queue: TrackedEvent[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
   private sending = false;
@@ -87,7 +113,7 @@ export class Telemetry {
       const response = await this.fetcher(`${this.url}/v1/events`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-GMS-Key": this.key },
-        body: JSON.stringify({ session: this.session, events: batch }),
+        body: JSON.stringify({ session: this.session, ...(this.version ? { version: this.version } : {}), events: batch }),
         keepalive: true,
       });
       if (response.status === 401 || response.status === 422) return false; // no tiene sentido reintentar
@@ -103,7 +129,11 @@ export class Telemetry {
 
   private beacon = () => {
     if (this.queue.length === 0) return;
-    const body = JSON.stringify({ session: this.session, events: this.queue.splice(0, MAX_BATCH) });
+    const body = JSON.stringify({
+      session: this.session,
+      ...(this.version ? { version: this.version } : {}),
+      events: this.queue.splice(0, MAX_BATCH),
+    });
     const url = `${this.url}/v1/events?key=${encodeURIComponent(this.key)}`;
     if (typeof navigator !== "undefined" && navigator.sendBeacon?.(url, body)) return;
     void this.fetcher(url, { method: "POST", body, keepalive: true }).catch(() => undefined);
@@ -134,6 +164,25 @@ export class GMS {
     this.telemetry = this.options.telemetry
       ? new Telemetry(options.key, this.options.ingestUrl, this.options.fetch, this.options.flushMs)
       : null;
+  }
+
+  /**
+   * Pregunta a GMS qué versión debe jugar este jugador (la estable o la de un lanzamiento gradual)
+   * y etiqueta con ella la telemetría, para que GMS pueda comparar y revertir si va peor.
+   */
+  async release(platform: string, player = playerId()): Promise<ReleaseInfo | null> {
+    const params = new URLSearchParams({ platform, player });
+    try {
+      const response = await this.options.fetch(`${this.options.apiUrl}/v1/runtime/release?${params}`, {
+        headers: { "X-GMS-Key": this.options.key },
+      });
+      if (!response.ok) return null;
+      const info = (await response.json()) as ReleaseInfo;
+      if (this.telemetry) this.telemetry.version = info.telemetry_version;
+      return info;
+    } catch {
+      return null;
+    }
   }
 
   /** Registra un evento de telemetría (se envía en el siguiente lote). */

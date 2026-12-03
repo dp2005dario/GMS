@@ -17,6 +17,7 @@ os.environ.setdefault(
 )
 os.environ.setdefault("GMS_ENV", "dev")
 os.environ.setdefault("DEMO_PLAYERS", "false")
+os.environ.setdefault("ROLLOUT_CONTROLLER", "false")
 os.environ.setdefault("EVENTS_PUBLISHER", "false")
 os.environ.setdefault("DEMO_ENABLED", "true")
 os.environ.setdefault("OIDC_ISSUER", "http://keycloak.test/realms/gms")

@@ -13,6 +13,7 @@ import type { GameHandle } from "./shared/types";
 
 type Values = Record<string, number | boolean>;
 type Status = { version: number; env: string; online: boolean };
+type Build = { label: string; channel: "stable" | "canary" } | null;
 
 /** Detecta qué demo cargar por los parámetros que define GMS (o por ?demo=). */
 type Demo = "racing" | "dungeon";
@@ -43,6 +44,7 @@ function LiveView({ query }: { query: URLSearchParams }) {
   const [error, setError] = useState<string | null>(null);
   const [handle, setHandle] = useState<GameHandle | null>(null);
   const [gms, setGms] = useState<GMS | null>(null);
+  const [build, setBuild] = useState<Build>(null);
 
   useEffect(() => {
     const key = new URLSearchParams(window.location.hash.slice(1)).get("key");
@@ -68,6 +70,8 @@ function LiveView({ query }: { query: URLSearchParams }) {
       setStatus({ version, env, online: true });
     });
     gms.start().then(() => setStatus({ version: gms.currentVersion, env, online: gms.online }));
+    // Qué versión le toca a este jugador (la estable o la de un lanzamiento gradual en curso)
+    gms.release("web").then((info) => info && setBuild({ label: info.telemetry_version, channel: info.channel }));
     const timer = window.setInterval(() => setStatus((s) => (s ? { ...s, online: gms.online } : s)), 3000);
     return () => {
       gms.stop();
@@ -108,6 +112,13 @@ function LiveView({ query }: { query: URLSearchParams }) {
           : status.version < 0
             ? "sin conexión · valores por defecto"
             : `config v${status.version} · ${status.env}`}
+        {build && (
+          <span className={`play-build ${build.channel}`}>
+            {" "}
+            · v{build.label}
+            {build.channel === "canary" ? " · versión nueva" : ""}
+          </span>
+        )}
       </div>
       {key && demo && (
         <BugReporter

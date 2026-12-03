@@ -1,8 +1,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.ids import uuid7
@@ -187,3 +187,52 @@ class BugReport(Base):
     transcript: Mapped[str | None] = mapped_column(String(4000))
     transcript_lang: Mapped[str | None] = mapped_column(String(8))
     transcript_status: Mapped[str] = mapped_column(String(10), default="none")
+
+
+class Release(Base):
+    """La build que juega una plataforma en un entorno cuando no hay un lanzamiento en curso."""
+
+    __tablename__ = "releases"
+    environment_id: Mapped[UUID] = mapped_column(ForeignKey("environments.id"), primary_key=True)
+    platform: Mapped[str] = mapped_column(String(20), primary_key=True)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
+    build_id: Mapped[UUID] = mapped_column(ForeignKey("builds.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Rollout(Base):
+    __tablename__ = "rollouts"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
+    environment_id: Mapped[UUID] = mapped_column(ForeignKey("environments.id"))
+    platform: Mapped[str] = mapped_column(String(20))
+    build_id: Mapped[UUID] = mapped_column(ForeignKey("builds.id"))
+    baseline_build_id: Mapped[UUID | None] = mapped_column(ForeignKey("builds.id"))
+    status: Mapped[str] = mapped_column(String(12))
+    stages: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+    stage: Mapped[int] = mapped_column(default=0)
+    percent: Mapped[int]
+    bake_seconds: Mapped[int]
+    thresholds: Mapped[dict] = mapped_column(JSONB)
+    stage_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reason: Mapped[str | None] = mapped_column(String(300))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RolloutCheck(Base):
+    __tablename__ = "rollout_checks"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    rollout_id: Mapped[UUID] = mapped_column(ForeignKey("rollouts.id"))
+    stage: Mapped[int]
+    percent: Mapped[int]
+    canary: Mapped[dict] = mapped_column(JSONB)
+    baseline: Mapped[dict] = mapped_column(JSONB)
+    verdict: Mapped[str] = mapped_column(String(12))
+    action: Mapped[str] = mapped_column(String(12))
+    reasons: Mapped[list] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

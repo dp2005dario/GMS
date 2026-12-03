@@ -7,14 +7,14 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import anyio
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import audit, liveops
+from app import audit, deploys, liveops
 from app.db import get_session, set_context
 from app.ids import uuid7
-from app.models import ApiKey, BugReport, ConfigParameter, ConfigVersion, Environment, Game
+from app.models import ApiKey, BugReport, Build, ConfigParameter, ConfigVersion, Environment, Game, Release, Rollout
 from app.routers.liveops import hash_key
 from app.schemas import BugReportCreated, BugReportIn, RuntimeConfig
 from app.storage import Storage, get_storage
@@ -79,6 +79,43 @@ async def runtime_config(
         "environment": environment.name,
         "version": version,
         "values": liveops.effective_values(parameters, active.values if active else None),
+    }
+
+
+@router.get("/release")
+async def runtime_release(
+    platform: str = Query(min_length=2, max_length=20, examples=["web"]),
+    player: str = Query(min_length=1, max_length=64, description="Identificador estable del jugador o dispositivo"),
+    api_key: ApiKey = Depends(game_key),
+    session: AsyncSession = Depends(get_session),
+    storage: Storage = Depends(get_storage),
+) -> dict:
+    """Qué versión debe jugar este jugador: la estable o, si le toca por su cubo, la del lanzamiento en curso."""
+    rollout = await session.scalar(
+        select(Rollout).where(
+            Rollout.environment_id == api_key.environment_id,
+            Rollout.platform == platform,
+            Rollout.status.in_(("running", "paused")),
+        )
+    )
+    release = await session.get(Release, (api_key.environment_id, platform))
+    channel, build_id = "stable", release.build_id if release else None
+    if rollout and deploys.in_canary(rollout.id, rollout.percent, player):
+        channel, build_id = "canary", rollout.build_id
+    if build_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Aún no hay ninguna versión publicada para {platform}")
+    build = await session.get(Build, build_id)
+    url = await anyio.to_thread.run_sync(
+        storage.presign_get, build.object_key, 3600, f"{platform}-{build.version or build.number}"
+    )
+    return {
+        "platform": platform,
+        "channel": channel,
+        "build_number": build.number,
+        "version": build.version,
+        "telemetry_version": deploys.telemetry_version(build),
+        "download_url": url,
+        "sha256": build.sha256,
     }
 
 

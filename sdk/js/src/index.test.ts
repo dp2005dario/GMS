@@ -100,3 +100,24 @@ describe("telemetría", () => {
     gms.track("x"); // no hace nada ni falla
   });
 });
+
+describe("versiones", () => {
+  it("pregunta su versión y etiqueta la telemetría con ella", async () => {
+    const sent: string[] = [];
+    const fetcher = (async (url: string, init?: RequestInit) => {
+      if (url.includes("/runtime/release")) {
+        expect(url).toContain("platform=web");
+        expect(url).toContain("player=ana");
+        return new Response(JSON.stringify({ channel: "canary", telemetry_version: "0.3.2+7", build_number: 7 }));
+      }
+      sent.push(String(init?.body));
+      return new Response("{}", { status: 202 });
+    }) as typeof fetch;
+    const gms = new GMS({ key: "gms_prod_x", fetch: fetcher });
+    const info = await gms.release("web", "ana");
+    expect(info?.channel).toBe("canary");
+    gms.track("lap", 1);
+    await gms.telemetry!.flush();
+    expect(JSON.parse(sent[0]).version).toBe("0.3.2+7");
+  });
+});

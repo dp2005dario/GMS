@@ -84,6 +84,54 @@ export type BugReport = {
   transcript_lang: string | null;
   transcript_status: "none" | "pending" | "done" | "failed";
 };
+export type DeployBuild = { id: string; number: number; version: string | null; platform: Platform; label: string };
+export type VersionHealth = {
+  version: string;
+  sessions: number;
+  errors: number;
+  events: number;
+  fps: number | null;
+  error_rate: number | null;
+};
+export type RolloutCheck = {
+  at: string;
+  stage: number;
+  percent: number;
+  canary: VersionHealth;
+  baseline: VersionHealth | Record<string, never>;
+  verdict: "healthy" | "unhealthy" | "insufficient";
+  action: "none" | "advance" | "complete" | "rollback";
+  reasons: string[];
+};
+export type Rollout = {
+  id: string;
+  platform: Platform;
+  status: "running" | "paused" | "completed" | "rolled_back" | "cancelled";
+  stages: number[];
+  stage: number;
+  percent: number;
+  bake_seconds: number;
+  thresholds: Record<string, number>;
+  stage_started_at: string;
+  reason: string | null;
+  created_at: string;
+  finished_at: string | null;
+  build: DeployBuild;
+  baseline: DeployBuild | null;
+  checks?: RolloutCheck[];
+};
+export type DeployOverview = {
+  env: string;
+  platforms: { platform: Platform; stable: DeployBuild | null; rollout: Rollout | null }[];
+  history: Rollout[];
+};
+export type RolloutHealth = {
+  canary: VersionHealth;
+  baseline: VersionHealth | null;
+  verdict: RolloutCheck["verdict"];
+  reasons: string[];
+};
+
 export type TelemetryPoint = {
   minute: string;
   players: number;
@@ -177,6 +225,18 @@ export const api = {
   replay: <T,>(s: string, g: string, n: number) => request<T>("GET", `/v1/studios/${s}/games/${g}/reports/${n}/replay`),
   updateReport: (s: string, g: string, n: number, status: BugReport["status"]) =>
     request<BugReport>("PATCH", `/v1/studios/${s}/games/${g}/reports/${n}`, { status }),
+  deploys: (s: string, g: string, env: string) =>
+    request<DeployOverview>("GET", `/v1/studios/${s}/games/${g}/environments/${env}/deploys`),
+  startRollout: (
+    s: string,
+    g: string,
+    env: string,
+    body: { build_number: number; stages: number[]; bake_seconds: number; reason?: string },
+  ) => request<Rollout>("POST", `/v1/studios/${s}/games/${g}/environments/${env}/deploys/rollouts`, body),
+  rolloutAction: (s: string, g: string, env: string, id: string, action: "pause" | "resume" | "promote" | "rollback") =>
+    request<Rollout>("POST", `/v1/studios/${s}/games/${g}/environments/${env}/deploys/rollouts/${id}/${action}`),
+  rolloutHealth: (s: string, g: string, env: string, id: string) =>
+    request<RolloutHealth>("GET", `/v1/studios/${s}/games/${g}/environments/${env}/deploys/rollouts/${id}/health`),
   telemetry: (s: string, g: string, env: string, minutes = 60) =>
     request<Telemetry>("GET", `/v1/studios/${s}/games/${g}/telemetry?env=${env}&minutes=${minutes}`),
   build: (studioId: string, gameId: string, buildId: string) =>

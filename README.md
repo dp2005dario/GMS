@@ -86,7 +86,7 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | 1 · Núcleo: estudios, juegos, builds, crónica, CLI, web, eventos en tiempo real | ✅ Hecha |
 | 2 · Demo viva: carreras y mazmorra 3D, SDK, LiveOps con doble llave, modo demo sin registro | ✅ Hecha |
 | 3 · QA y telemetría: bugs con repetición exacta y nota de voz (Whisper), `gms reproduce`, matemáticas deterministas, telemetría en Go y prueba de carga | ✅ Hecha |
-| 4 · Despliegues: canary y rollback | 🟢 Siguiente |
+| 4 · Despliegues graduales con reversión automática ✅ · trazas (OpenTelemetry + Jaeger) y copias de seguridad | 🟡 En curso |
 | 5 · Assets, equipo y portada | ⚪ Pendiente |
 | 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
 
@@ -134,6 +134,14 @@ Las demos son **deterministas** (paso de física fijo y semilla): la misma semil
 5. El jugador puede **contarlo con su voz** (hasta 60 s). Un worker de IA lo transcribe con **Whisper en local**: la voz no sale del servidor.
 
 No se graba vídeo: una repetición de un minuto ocupa unos pocos KB comprimida. Para que sea idéntica en cualquier navegador, la física usa **matemáticas deterministas** propias (ver ADR 0006).
+
+### Despliegues graduales
+
+En la pestaña **Despliegues** se lanza una build a un % de jugadores (5 → 25 → 50 → 100 %). GMS compara en directo la versión nueva con la estable (errores por jugador y FPS) y **la revierte sola si va peor**. En la demo hay una build preparada para fallar (v0.4.0): lánzala y mira cómo GMS la retira en un par de minutos.
+
+```ts
+const info = await gms.release("web");   // qué versión le toca a este jugador (y etiqueta la telemetría)
+```
 
 ### Telemetría y prueba de carga
 
@@ -197,6 +205,9 @@ gms build push dist/juego.zip -p steam -v 0.4.2   # hash, registro, subida y ver
 gms build list
 gms bugs                # bugs abiertos del juego
 gms reproduce 12        # descarga la repetición del bug #12 y la abre en el visor
+gms deploy 14 --stages 5,25,50,100 --bake 10m   # lanzamiento gradual con reversión automática
+gms rollout             # estado de los lanzamientos
+gms rollback web        # revertir ya
 ```
 
 En CI se usa la variable `GMS_TOKEN` en lugar de `gms login`.

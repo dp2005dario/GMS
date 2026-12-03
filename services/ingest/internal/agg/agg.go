@@ -4,6 +4,8 @@
 // y escribe por juego, entorno y minuto:
 //   - gms:tm:<juego>:<entorno>:<minuto>  hash con contadores (eventos, por tipo, FPS…)
 //   - gms:tp:<juego>:<entorno>:<minuto>  HyperLogLog de sesiones: jugadores únicos con 12 KB fijos
+//   - gms:tv:/gms:tvp:<juego>:<entorno>:<versión>:<minuto>  lo mismo por versión del juego, para
+//     comparar la versión nueva con la estable durante un lanzamiento gradual
 //
 // El minuto sale de la hora del servidor al recibir (el ID del flujo), no del reloj del jugador.
 // La entrega es «al menos una vez»: tras una caída se puede contar dos veces un lote; para paneles
@@ -29,11 +31,14 @@ const (
 
 // Update son los incrementos que produce un evento.
 type Update struct {
-	Counters  string // clave del hash
-	Sessions  string // clave del HyperLogLog
-	Session   string
-	Incr      map[string]int64
-	IncrFloat map[string]float64
+	Counters string // clave del hash
+	Sessions string // clave del HyperLogLog
+	// Las mismas cifras por versión (vacías si el juego no indicó versión)
+	VersionCounters string
+	VersionSessions string
+	Session         string
+	Incr            map[string]int64
+	IncrFloat       map[string]float64
 }
 
 // Minute convierte el ID de una entrada del flujo ("1733270400000-0") en su minuto UTC.
@@ -59,6 +64,7 @@ func Apply(id string, values map[string]any) (Update, error) {
 		return Update{}, errors.New("evento sin juego, entorno o tipo")
 	}
 	suffix := game + ":" + env + ":" + minute
+	version, _ := values["ver"].(string)
 	u := Update{
 		Counters:  "gms:tm:" + suffix,
 		Sessions:  "gms:tp:" + suffix,
@@ -66,9 +72,14 @@ func Apply(id string, values map[string]any) (Update, error) {
 		Incr:      map[string]int64{"events": 1, "type:" + kind: 1},
 		IncrFloat: map[string]float64{},
 	}
+	if version != "" {
+		vs := game + ":" + env + ":" + version + ":" + minute
+		u.VersionCounters, u.VersionSessions = "gms:tv:"+vs, "gms:tvp:"+vs
+	}
 	if raw, ok := values["v"].(string); ok {
 		if v, err := strconv.ParseFloat(raw, 64); err == nil {
 			u.IncrFloat["sum:"+kind] = v
+			u.IncrFloat["sq:"+kind] = v * v // suma de cuadrados: con ella se calcula la varianza
 			u.Incr["n:"+kind] = 1
 			if kind == "perf" { // v = FPS medios de los últimos segundos
 				switch {
@@ -139,16 +150,22 @@ func (a *Aggregator) process(ctx context.Context, messages []redis.XMessage) err
 		if err != nil {
 			continue // evento mal formado: se confirma igualmente para no atascar el flujo
 		}
-		for field, n := range u.Incr {
-			pipe.HIncrBy(ctx, u.Counters, field, n)
+		targets := [][2]string{{u.Counters, u.Sessions}}
+		if u.VersionCounters != "" {
+			targets = append(targets, [2]string{u.VersionCounters, u.VersionSessions})
 		}
-		for field, v := range u.IncrFloat {
-			pipe.HIncrByFloat(ctx, u.Counters, field, v)
+		for _, t := range targets {
+			for field, n := range u.Incr {
+				pipe.HIncrBy(ctx, t[0], field, n)
+			}
+			for field, v := range u.IncrFloat {
+				pipe.HIncrByFloat(ctx, t[0], field, v)
+			}
+			if u.Session != "" {
+				pipe.PFAdd(ctx, t[1], u.Session)
+			}
+			touched[t[0]], touched[t[1]] = true, true
 		}
-		if u.Session != "" {
-			pipe.PFAdd(ctx, u.Sessions, u.Session)
-		}
-		touched[u.Counters], touched[u.Sessions] = true, true
 	}
 	for key := range touched {
 		pipe.Expire(ctx, key, TTL)

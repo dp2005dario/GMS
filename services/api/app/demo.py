@@ -24,11 +24,11 @@ import anyio
 import jwt
 import redis.asyncio as redis
 from cryptography.hazmat.primitives.asymmetric import rsa
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app import audit
+from app import audit, deploys
 from app.config import settings
 from app.db import sa_url, set_context
 from app.ids import uuid7
@@ -41,6 +41,8 @@ from app.models import (
     Game,
     GamePlatform,
     Membership,
+    Release,
+    Rollout,
     Studio,
     User,
 )
@@ -104,6 +106,13 @@ BUGS = {
 # Nota de voz de Elena en el bug de la mazmorra. Voz sintetizada con Piper (voz «davefx», CC0);
 # el worker de IA la transcribe con Whisper igual que una nota real.
 VOICES = {"dungeon-boss": ("elena-voz.webm", 7.7)}
+
+# Builds web extra para enseñar los despliegues graduales. «0.4.0» es la build MALA a propósito:
+# los jugadores simulados que la reciben tienen muchos más errores y menos FPS, así que si alguien
+# la lanza, GMS la revierte sola. Solo existe en la demo (los jugadores reales miden lo que pasa de verdad).
+DEMO_WEB_BUILDS = [(7, "0.3.2", "Mejoras de rendimiento"), (8, "0.4.0", "Nuevo sistema de físicas (inestable)")]
+BAD_DEMO_VERSIONS = {"0.4.0"}
+DEMO_DEPLOY = {"stages": [10, 50, 100], "bake_seconds": 90, "thresholds": {"min_sessions": 6}}
 
 RACING = [
     ("top_speed", "Velocidad máxima", "km/h", 120, 360, 180, 260, 220),
@@ -176,6 +185,9 @@ async def reset(session: AsyncSession) -> None:
         "config_versions",
         "config_parameters",
         "api_keys",
+        "rollout_checks",
+        "rollouts",
+        "releases",
         "builds",
         "bug_reports",
         "environments",
@@ -315,6 +327,8 @@ async def seed(session: AsyncSession) -> UUID:
                 data={"number": n, "platform": platform, "version": version},
             )
 
+        await _seed_deploys(session, studio, game, envs, platforms, lucia, marcos, storage, now)
+
         # Historial de LiveOps en producción y una propuesta pendiente de doble llave
         defaults = {p[0]: p[7] for p in params} | {critical[0]: False}
         first_key, second_key = params[0][0], params[2][0]
@@ -387,6 +401,88 @@ async def seed(session: AsyncSession) -> UUID:
         )
         await _seed_bugs(session, studio.id, game, envs, team, storage, now)
     return studio.id
+
+
+async def _seed_deploys(session, studio, game, envs, platforms, lucia, marcos, storage, now) -> None:
+    """Versión estable por plataforma en prod y un lanzamiento gradual de la web en curso."""
+    builds = {b.number: b for b in await session.scalars(select(Build).where(Build.game_id == game.id))}
+    for number, version, note in DEMO_WEB_BUILDS:
+        content = f"{game.name} {version} (web) · {note}\n".encode()
+        key = f"studios/{studio.id}/games/{game.id}/builds/{number}/web-demo.bin"
+        build = Build(
+            studio_id=studio.id,
+            game_id=game.id,
+            number=number,
+            platform="web",
+            version=version,
+            commit_sha=hashlib.sha1(f"{game.slug}{number}".encode()).hexdigest(),
+            branch="main",
+            status="uploaded",
+            object_key=key,
+            size_bytes=len(content),
+            sha256=hashlib.sha256(content).hexdigest(),
+            created_by=marcos.id,
+            created_at=now - timedelta(hours=3 if number == 7 else 1),
+            uploaded_at=now - timedelta(hours=3 if number == 7 else 1),
+        )
+        session.add(build)
+        builds[number] = build
+        try:
+            await anyio.to_thread.run_sync(storage.put_object, key, content)
+        except Exception:  # noqa: BLE001
+            log.warning("No se pudo subir la build de demo", exc_info=True)
+    await session.flush()
+    # La build subida más reciente de cada plataforma (anterior a las nuevas web) es la estable en prod
+    for platform in platforms:
+        candidates = [b for n, b in builds.items() if b.platform == platform and b.status == "uploaded" and n <= 6]
+        if candidates:
+            stable = max(candidates, key=lambda b: b.number)
+            session.add(
+                Release(
+                    environment_id=envs["prod"].id,
+                    platform=platform,
+                    studio_id=studio.id,
+                    game_id=game.id,
+                    build_id=stable.id,
+                )
+            )
+    await session.flush()
+    web_stable = await session.get(Release, (envs["prod"].id, "web"))
+    if web_stable:
+        rollout = Rollout(
+            studio_id=studio.id,
+            game_id=game.id,
+            environment_id=envs["prod"].id,
+            platform="web",
+            build_id=builds[7].id,
+            baseline_build_id=web_stable.build_id,
+            status="running",
+            stages=DEMO_DEPLOY["stages"],
+            stage=0,
+            percent=DEMO_DEPLOY["stages"][0],
+            bake_seconds=DEMO_DEPLOY["bake_seconds"],
+            thresholds=DEMO_DEPLOY["thresholds"],
+            stage_started_at=now,
+            reason="Mejoras de rendimiento para el fin de semana",
+            created_by=lucia.id,
+        )
+        session.add(rollout)
+        await session.flush()
+        await audit.record(
+            session,
+            studio_id=studio.id,
+            actor_id=lucia.id,
+            action="deploy.started",
+            resource_type="rollout",
+            resource_id=rollout.id,
+            data={
+                "game_id": str(game.id),
+                "env": "prod",
+                "platform": "web",
+                "version": deploys.telemetry_version(builds[7]),
+                "percent": rollout.percent,
+            },
+        )
 
 
 async def _seed_bugs(session, studio_id, game, envs, team, storage, now) -> None:
@@ -466,7 +562,13 @@ async def _replays_current(session: AsyncSession) -> bool:
         )
     ).all()
     voices = sum(1 for _, voice in rows if voice)
-    return _fixture_hashes() <= {h for h, _ in rows} and voices >= len(VOICES)
+    releases = await session.scalar(
+        select(func.count())
+        .select_from(Release)
+        .join(Studio, Studio.id == Release.studio_id)
+        .where(Studio.slug == DEMO_SLUG)
+    )
+    return _fixture_hashes() <= {h for h, _ in rows} and voices >= len(VOICES) and bool(releases)
 
 
 async def ensure_seeded(force: bool = False) -> None:
@@ -538,10 +640,12 @@ class PlayerSimulator:
         self.rng = random.Random()
         self.sessions: dict[str, list[str]] = {}
         self.games: list[tuple[str, str, str]] | None = None  # (estudio, juego, tipo)
+        self.channels: dict[str, tuple[str | None, str | None, str | None, int]] = {}
 
     def target(self, now: datetime) -> int:
         hour = now.astimezone(ZoneInfo("Europe/Madrid")).hour + now.minute / 60
-        return int(70 + 55 * math.sin((hour - 13) / 24 * 2 * math.pi) + self.rng.uniform(-6, 6))
+        # Entre ~90 (madrugada) y ~210 (noche): suficientes para que los despliegues se puedan juzgar
+        return int(150 + 60 * math.sin((hour - 13) / 24 * 2 * math.pi) + self.rng.uniform(-6, 6))
 
     async def _load_games(self) -> None:
         async with _system_sessionmaker()() as session:
@@ -550,26 +654,61 @@ class PlayerSimulator:
             )
             self.games = [(str(s), str(g), "dungeon" if "cripta" in slug else "racing") for s, g, slug in rows]
 
+    async def _load_channels(self) -> None:
+        """Qué versión web juega cada jugador simulado: la estable o la del lanzamiento en curso."""
+        async with _system_sessionmaker()() as session:
+            for _, game_id, _ in self.games or []:
+                env_id = await session.scalar(
+                    select(Environment.id).where(Environment.game_id == UUID(game_id), Environment.name == "prod")
+                )
+                release = await session.get(Release, (env_id, "web")) if env_id else None
+                stable = await session.get(Build, release.build_id) if release else None
+                rollout = await session.scalar(
+                    select(Rollout).where(
+                        Rollout.environment_id == env_id,
+                        Rollout.platform == "web",
+                        Rollout.status.in_(("running", "paused")),
+                    )
+                )
+                canary = await session.get(Build, rollout.build_id) if rollout else None
+                self.channels[game_id] = (
+                    deploys.telemetry_version(stable) if stable else None,
+                    deploys.telemetry_version(canary) if canary else None,
+                    str(rollout.id) if rollout else None,
+                    rollout.percent if rollout else 0,
+                )
+
+    def version_for(self, game_id: str, session_id: str) -> str | None:
+        stable, canary, rollout_id, percent = self.channels.get(game_id, (None, None, None, 0))
+        if canary and rollout_id and deploys.in_canary(rollout_id, percent, session_id):
+            return canary
+        return stable
+
     async def tick(self) -> int:
         """Una ronda (cada ~10 s): cada jugador simulado envía su rendimiento y lo que le ha pasado."""
         if not self.games:
             await self._load_games()
+        await self._load_channels()
         now = datetime.now(UTC)
         sent = 0
         async with self.client.pipeline(transaction=False) as pipe:
             for studio_id, game_id, kind in self.games or []:
                 pool = self.sessions.setdefault(game_id, [])
-                want = self.target(now) // (1 if kind == "racing" else 2)
+                want = self.target(now)
                 events: list[tuple[str, str, str | None]] = []
                 while len(pool) < want:  # entran jugadores
                     pool.append(uuid7().hex)
                     events.append((pool[-1], "session_start", None))
                 while len(pool) > want:  # salen jugadores
                     events.append((pool.pop(self.rng.randrange(len(pool))), "session_end", None))
+                versions = {sid: self.version_for(game_id, sid) for sid in pool}
                 for session_id in pool:
-                    slow = self.rng.random() < 0.07
+                    bad = (versions[session_id] or "").split("+")[0] in BAD_DEMO_VERSIONS
+                    slow = self.rng.random() < (0.45 if bad else 0.07)
                     fps = self.rng.uniform(24, 45) if slow else self.rng.uniform(56, 60)
                     events.append((session_id, "perf", f"{fps:.1f}"))
+                    if self.rng.random() < (0.22 if bad else 0.004):
+                        events.append((session_id, "error", None))
                     roll = self.rng.random()
                     if kind == "racing":
                         if roll < 0.25:
@@ -586,6 +725,9 @@ class PlayerSimulator:
                         events.append((session_id, "boss_defeated", str(self.rng.choice([3, 6, 9]))))
                 for session_id, kind_name, value in events:
                     fields = {"s": studio_id, "g": game_id, "e": "prod", "sess": session_id, "t": kind_name}
+                    version = versions.get(session_id) or self.version_for(game_id, session_id)
+                    if version:
+                        fields["ver"] = version
                     if value is not None:
                         fields["v"] = value
                     pipe.xadd("gms:telemetry", fields, maxlen=1_000_000, approximate=True)

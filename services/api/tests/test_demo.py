@@ -27,7 +27,7 @@ def test_demo_studio_has_games_builds_and_valid_chronicle(client):
     games = client.get(f"/v1/studios/{studio['id']}/games", headers=headers).json()
     assert {g["slug"] for g in games} == {"circuito-cronos", "cripta-cronos"}
     builds = client.get(f"/v1/studios/{studio['id']}/games/{games[0]['id']}/builds", headers=headers).json()
-    assert len(builds) == 6 and {"uploaded", "failed"} == {b["status"] for b in builds}
+    assert len(builds) == 8 and {"uploaded", "failed"} == {b["status"] for b in builds}
     verify = client.get(f"/v1/studios/{studio['id']}/audit/verify", headers=headers).json()
     assert verify["ok"] is True and verify["entries"] > 10
 
@@ -130,7 +130,7 @@ def test_simulated_players_follow_a_daily_curve():
     sim.rng.seed(1)
     evening = sim.target(datetime(2026, 12, 3, 19, 0, tzinfo=UTC))  # 20:00 en Madrid
     night = sim.target(datetime(2026, 12, 3, 4, 0, tzinfo=UTC))  # 05:00 en Madrid
-    assert evening > 100 > night > 0
+    assert evening > 180 and 60 < night < 120
 
 
 def test_simulated_players_write_the_same_stream_as_real_games(client):
@@ -171,3 +171,35 @@ def test_demo_dungeon_bug_has_a_voice_note_waiting_for_whisper(client):
     bug = client.get(f"{base}/reports/1", headers=headers).json()
     assert bug["voice_url"] and bug["voice_seconds"] == 7.7
     assert bug["transcript_status"] in ("pending", "done")
+
+
+def test_demo_has_a_live_rollout_and_a_bad_build_to_try(client):
+    asyncio.run(demo.ensure_seeded())
+    headers = visitor(client)
+    studio = client.get("/v1/studios", headers=headers).json()[0]
+    games = {g["slug"]: g for g in client.get(f"/v1/studios/{studio['id']}/games", headers=headers).json()}
+    base = f"/v1/studios/{studio['id']}/games/{games['circuito-cronos']['id']}"
+    overview = client.get(f"{base}/environments/prod/deploys", headers=headers).json()
+    web = next(p for p in overview["platforms"] if p["platform"] == "web")
+    assert web["stable"] and web["rollout"]["build"]["label"] == "0.3.2+7" and web["rollout"]["percent"] == 10
+    builds = client.get(f"{base}/builds", headers=headers).json()
+    assert any(b["version"] == "0.4.0" and b["platform"] == "web" for b in builds)
+
+
+def test_simulated_players_split_by_version(client):
+    import os
+
+    import pytest
+
+    url = os.environ.get("GMS_TEST_REDIS")
+    if not url:
+        pytest.skip("sin GMS_TEST_REDIS")
+    import redis as sync_redis
+
+    asyncio.run(demo.ensure_seeded(force=True))
+    sim = demo.PlayerSimulator()
+    sim.client = __import__("redis.asyncio", fromlist=["from_url"]).from_url(url)
+    asyncio.run(sim.tick())
+    r = sync_redis.from_url(url, decode_responses=True)
+    versions = {f.get("ver") for _, f in r.xrevrange("gms:telemetry", count=400)}
+    assert "0.3.2+7" in versions and len(versions - {None}) >= 2  # estable y canary

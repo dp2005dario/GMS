@@ -19,6 +19,9 @@ func (s RedisSink) Write(ctx context.Context, records []Record) error {
 	pipe := s.Client.Pipeline()
 	for _, r := range records {
 		values := []any{"s", r.Source.StudioID, "g", r.Source.GameID, "e", r.Source.Env, "sess", r.Session, "t", r.Type}
+		if r.Version != "" {
+			values = append(values, "ver", r.Version)
+		}
 		if r.V != nil {
 			values = append(values, "v", strconv.FormatFloat(*r.V, 'g', -1, 64))
 		}

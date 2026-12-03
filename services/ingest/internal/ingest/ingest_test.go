@@ -132,3 +132,16 @@ func TestLimiterRefills(t *testing.T) {
 		t.Fatal("debería haberse rellenado una ficha")
 	}
 }
+
+func TestVersionIsValidatedAndKept(t *testing.T) {
+	h, sink := newHandler()
+	if rec := post(h, `{"session":"a","version":"0.3.2+7","events":[{"type":"error"}]}`, key); rec.Code != http.StatusAccepted {
+		t.Fatalf("código %d", rec.Code)
+	}
+	if sink.records[0].Version != "0.3.2+7" {
+		t.Fatalf("versión = %q", sink.records[0].Version)
+	}
+	if rec := post(h, `{"session":"a","version":"0.3 2;DROP","events":[{"type":"x"}]}`, key); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("versión rara aceptada: %d", rec.Code)
+	}
+}

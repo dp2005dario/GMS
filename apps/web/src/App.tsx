@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { api, type Game, type Me, type Studio } from "./api";
+import { api, ApiError, type Game, type Me, type Studio } from "./api";
 import { currentUser, isDemo, leaveDemo, login, logout, startDemo, userManager } from "./auth";
 import { BuildsPanel } from "./components/BuildsPanel";
 import { CommandPalette, type Command } from "./components/CommandPalette";
@@ -9,6 +9,7 @@ import { ConfirmArchive, StudioSettings } from "./components/Dialogs";
 import { CreateGame, CreateStudio } from "./components/Forms";
 import { GameView, type GameTab } from "./components/GameView";
 import { LiveOpsPanel } from "./components/LiveOpsPanel";
+import { DeploysPanel } from "./components/DeploysPanel";
 import { QaPanel } from "./components/QaPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { Toasts, useToasts } from "./components/Toasts";
@@ -69,7 +70,7 @@ function Authenticated() {
 
 function Studio() {
   const { studioSlug, gameSlug, tab: tabParam } = useParams();
-  const tab: GameTab = tabParam === "liveops" || tabParam === "qa" || tabParam === "telemetry" ? tabParam : "builds";
+  const tab: GameTab = tabParam === "liveops" || tabParam === "qa" || tabParam === "telemetry" || tabParam === "deploys" ? tabParam : "builds";
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const selectedReport = search.get("report") ? Number(search.get("report")) : null;
@@ -78,6 +79,7 @@ function Studio() {
     [setSearch],
   );
   const [reportsVersion, setReportsVersion] = useState(0);
+  const [deploysVersion, setDeploysVersion] = useState(0);
   const [me, setMe] = useState<Me | null>(null);
   const [studios, setStudios] = useState<Studio[] | null>(null);
   const [games, setGames] = useState<Game[] | null>(null);
@@ -95,8 +97,28 @@ function Studio() {
   const game = games?.find((g) => g.slug === gameSlug) ?? games?.[0] ?? null;
 
   useEffect(() => {
-    api.me().then(setMe).catch(() => logout());
-    api.studios().then(setStudios);
+    // Solo se cierra la sesión si la API dice que no es válida (401); si la API aún está
+    // arrancando o hay un corte de red, se reintenta en vez de echar al usuario.
+    let alive = true;
+    const loadMe = (attempt = 0) =>
+      api
+        .me()
+        .then((m) => alive && setMe(m))
+        .catch((e) => {
+          if (!alive) return;
+          if (e instanceof ApiError && e.status === 401) logout();
+          else window.setTimeout(() => loadMe(attempt + 1), Math.min(1000 * 2 ** attempt, 15000));
+        });
+    loadMe();
+    const loadStudios = (attempt = 0) =>
+      api
+        .studios()
+        .then((list) => alive && setStudios(list))
+        .catch(() => alive && window.setTimeout(() => loadStudios(attempt + 1), Math.min(1000 * 2 ** attempt, 15000)));
+    loadStudios();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -139,6 +161,14 @@ function Studio() {
       if (event.type === "game.created") push("growing", `Nuevo juego: ${p.name}`);
     }
     if (event.type === "studio.updated") api.studios().then(setStudios);
+    if (event.resource_type === "rollout") {
+      setDeploysVersion((v) => v + 1);
+      const d = event.payload as { version?: string; percent?: number; automatic?: boolean; reasons?: string[] };
+      if (event.type === "deploy.rolled_back")
+        push("problem", `${d.automatic ? "GMS revirtió" : "Revertido"} v${d.version}${d.reasons?.[0] ? `: ${d.reasons[0]}` : ""}`);
+      if (event.type === "deploy.advanced") push("growing", `v${d.version} sana: ahora al ${d.percent} % de los jugadores`);
+      if (event.type === "deploy.completed") push("stable", `v${d.version} completada: ya es la versión estable`);
+    }
     if (event.resource_type === "bug_report") {
       setReportsVersion((v) => v + 1);
       const r = event.payload as { number?: number; title?: string; severity?: string; reporter?: string | null };
@@ -200,6 +230,8 @@ function Studio() {
       <GameView studio={studio} game={game} tab={tab} onArchive={() => setArchiving(game)}>
         {tab === "liveops" ? (
           <LiveOpsPanel studio={studio} game={game} env={env} me={me} refreshKey={configVersion} notify={push} />
+        ) : tab === "deploys" ? (
+          <DeploysPanel studio={studio} game={game} env={env} refreshKey={deploysVersion} notify={push} />
         ) : tab === "telemetry" ? (
           <TelemetryPanel studio={studio} game={game} env={env} />
         ) : tab === "qa" ? (

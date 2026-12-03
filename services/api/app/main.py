@@ -9,10 +9,27 @@ from app import demo, events, health, storage
 from app.auth import current_user
 from app.config import settings
 from app.models import User
-from app.routers import builds, demo_router, games, liveops, qa, runtime, studios, telemetry
+from app.routers import builds, demo_router, deploys, games, liveops, qa, runtime, studios, telemetry
 from app.schemas import UserOut
 
 log = logging.getLogger("gms")
+
+
+async def rollout_controller(stop: asyncio.Event) -> None:
+    """Revisa los lanzamientos en curso cada pocos segundos: avanza, completa o revierte."""
+    from app.deploys import tick
+    from app.routers.telemetry import get_redis
+    from app.workers.transcribe import _sessionmaker
+
+    while not stop.is_set():
+        try:
+            await tick(_sessionmaker(), get_redis())
+        except Exception:  # noqa: BLE001
+            log.warning("Controlador de despliegues: reintento", exc_info=True)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=settings.rollout_check_seconds)
+        except TimeoutError:
+            pass
 
 
 @asynccontextmanager
@@ -27,6 +44,8 @@ async def lifespan(_: FastAPI):
         tasks.append(asyncio.create_task(events.run_publisher(stop)))
     if settings.demo_enabled:
         tasks.append(asyncio.create_task(demo.run(stop)))
+    if settings.rollout_controller:
+        tasks.append(asyncio.create_task(rollout_controller(stop)))
     yield
     stop.set()
     await asyncio.gather(*tasks)
@@ -39,7 +58,7 @@ app = FastAPI(
         "Game Management System architected for Pipeline Integration of Upcoming Titles.\n\n"
         "Pulsa **Authorize** para iniciar sesión o crear una cuenta."
     ),
-    version="0.8.0",
+    version="0.9.0",
     swagger_ui_init_oauth={
         "clientId": settings.oidc_client_id,
         "usePkceWithAuthorizationCodeGrant": True,
@@ -51,6 +70,7 @@ app.include_router(games.router)
 app.include_router(builds.router)
 app.include_router(liveops.router)
 app.include_router(qa.router)
+app.include_router(deploys.router)
 app.include_router(telemetry.router)
 app.include_router(runtime.router)
 app.include_router(demo_router.router)

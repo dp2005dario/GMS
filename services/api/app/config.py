@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     demo_enabled: bool = True
     # Jugadores simulados que envían telemetría a los juegos de la demo
     demo_players: bool = True
+    # Controlador de despliegues graduales (avanza o revierte los lanzamientos en curso)
+    rollout_controller: bool = True
+    rollout_check_seconds: float = 15
     # Transcripción de notas de voz (worker de IA con faster-whisper)
     whisper_model: str = "small"
     whisper_cache: str | None = None

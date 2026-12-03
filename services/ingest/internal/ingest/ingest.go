@@ -26,7 +26,10 @@ const (
 	MaxSessionID = 64
 )
 
-var typePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+var (
+	typePattern    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	versionPattern = regexp.MustCompile(`^[0-9A-Za-z._+-]{1,32}$`)
+)
 
 // Event es un evento tal como lo envía el SDK.
 type Event struct {
@@ -36,7 +39,10 @@ type Event struct {
 }
 
 type Batch struct {
-	Session string  `json:"session"`
+	Session string `json:"session"`
+	// Version es la versión del juego con la que se juega («0.3.2+7»): permite comparar versiones
+	// durante un lanzamiento gradual y revertir la nueva si va peor.
+	Version string  `json:"version,omitempty"`
 	Events  []Event `json:"events"`
 }
 
@@ -44,6 +50,7 @@ type Batch struct {
 type Record struct {
 	Source  keys.Source
 	Session string
+	Version string
 	Type    string
 	V       *float64
 	Data    string
@@ -142,6 +149,9 @@ func Validate(b Batch, source keys.Source) ([]Record, error) {
 	if b.Session == "" || len(b.Session) > MaxSessionID {
 		return nil, errors.New("falta el identificador de sesión (máx. 64 caracteres)")
 	}
+	if b.Version != "" && !versionPattern.MatchString(b.Version) {
+		return nil, errors.New("versión no válida (máx. 32 caracteres: letras, números y . _ + -)")
+	}
 	if len(b.Events) == 0 || len(b.Events) > MaxEvents {
 		return nil, errors.New("el lote debe tener entre 1 y 500 eventos")
 	}
@@ -153,7 +163,7 @@ func Validate(b Batch, source keys.Source) ([]Record, error) {
 		if len(e.Data) > MaxData {
 			return nil, errors.New("evento " + strconv.Itoa(i) + ": los datos superan 1 KB")
 		}
-		out = append(out, Record{Source: source, Session: b.Session, Type: e.Type, V: e.V, Data: string(e.Data)})
+		out = append(out, Record{Source: source, Session: b.Session, Version: b.Version, Type: e.Type, V: e.V, Data: string(e.Data)})
 	}
 	return out, nil
 }
