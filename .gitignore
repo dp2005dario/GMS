@@ -18,3 +18,11 @@ apps/web/public/assets/sketchfab/*.glb
 
 # Retratos originales de la demo (PNG de 2 MB): en git solo van los WebP de services/api/app/demo_avatars/
 docs/imagenes-generadas/*.png
+
+# Escenas de Blender (ADR 0017): caché de Poly Haven, FBX de Mixamo (no se pueden redistribuir) y renders.
+# Los renders grandes van en la Release «escenas-v1» (sh scripts/escenas.sh)
+/render/.cache/
+/render/.mixamo/
+/render/salida/
+apps/web/public/escenas/**/*.webm
+apps/web/public/escenas/**/*.mp4

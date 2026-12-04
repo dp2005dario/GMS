@@ -635,6 +635,26 @@ Conserva su número para no reescribir referencias ni commits, pero va después 
 terminadas (capturas reales, no las provisionales) y el «Sobre mí» puede esperar a los datos de Darío sin frenar nada.
 Orden real: 6.0 → 6.1 → 6.2 → 6.4 → 6.5 → … → 6.23 → **6.3** → 6.24.
 
+**Cambio de calidad (4 dic 2026, Darío) — ADR 0017:** todas las pantallas deben quedar **casi idénticas** a sus imágenes
+asentadas, sin perder la interacción.
+- **Cámara fija (9 edificio, 7 fondo del museo, 10 portada):**
+  - escena fotorrealista en Blender (Cycles, RTX 5070), con el mismo ángulo y encuadre que la imagen;
+  - personas animadas de Mixamo;
+  - vídeo en bucle, máscaras por planta o zona, anclas JSON y primeros planos por planta;
+  - la web pone encima estados, candados, colores por rol, simulacro y clics.
+- **Giran o reaccionan en directo (1, 2, 3, 5 y 6):**
+  - modelos y escenas preparados en Blender, con la luz horneada en Cycles (lightmaps y PBR);
+  - exportados a glTF para Three.js, con bloom, reflejos, luces emisivas y personas animadas encima.
+- **Ascensor de la pantalla 9:**
+  - de cristal y con neones, en el lateral del edificio, renderizado como capa aparte;
+  - el panel «Departamentos» hace de botonera, y también funciona con el teclado;
+  - la cabina sube o baja con aceleración realista, las puertas se abren con un brillo, la cámara se acerca y la planta
+    se ilumina;
+  - la pantallita de la cabina muestra el número y el nombre de la planta.
+
+Primer bloque con la técnica nueva: **6.4b**, el edificio y el ascensor, rehechos con comparación lado a lado.
+Los bloques ya cerrados (6.0–6.5) se revisan con la misma vara en el bloque de cada pantalla que los toque.
+
 | Bloque | Qué queda terminado | Cómo se comprueba |
 | --- | --- | --- |
 | **6.0** ✅ · Cimientos visuales y marco | Tokens, Inter, componentes base, barra superior (con campana de avisos) y menú lateral como en las imágenes, cabecera de pantalla con cambio de pantalla, barra de comandos con grupos y atajos. Las pantallas provisionales ya viven dentro del marco nuevo | El marco al lado de las 9 imágenes de la app; axe; la portada sigue sin cargar el panel |
