@@ -24,6 +24,15 @@ Leyenda de las tablas:
 
 ### Cómo se entrega cada bloque
 
+> **Regla de entrega (5 dic 2026, Darío). Vale siempre, también en sesiones nuevas.** Al terminar cada pantalla se
+> enseña:
+> 1. la **comparación lado a lado** con su imagen asentada;
+> 2. su **checklist completa** de este documento: cada elemento, idea, extra y corrección, marcado ✅ o explicado si
+>    falta.
+>
+> **No se pasa a la siguiente pantalla hasta que Darío escriba «ASENTADO».** Si pide cambios, se hacen y se vuelve a
+> enseñar la comparación con la checklist.
+
 Un bloque solo se da por terminado cuando cumple todo esto:
 
 1. La pantalla (o el estado A/B) queda **completa**: todos los elementos de su tabla, sus extras y sus correcciones.

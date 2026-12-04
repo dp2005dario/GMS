@@ -23,6 +23,13 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   difieren entre navegadores). Si cambia la física, sube `REPLAY_VERSION` y regenera las repeticiones de la demo
   (`GMS_GEN_REPLAYS=1 npx vitest run src/games/shared/demo-replays.gen.test.ts`).
 - Sugerir otras IA (Lovable, Gemini…) cuando encajen.
+- **Fase 6: cada pantalla se asienta antes de pasar a la siguiente.** Al terminar una pantalla, se le enseña a Darío
+  la comparación lado a lado con su imagen asentada y su checklist completa de `docs/fase-6.md`: cada elemento, idea,
+  extra y corrección, marcado ✅ o explicado si falta. **No se empieza la siguiente pantalla hasta que Darío escriba
+  «ASENTADO».** Si pide cambios, se hacen y se vuelve a enseñar la comparación con la checklist.
+- **Fase 6: calidad casi idéntica a la imagen (ADR 0017).** Las escenas de cámara fija (9, 7, 10) son un vídeo de Cycles
+  con la capa interactiva encima. Las que giran (1, 2, 3, 5, 6) usan glTF con la luz horneada en Blender, más Three.js
+  con bloom, reflejos y emisivos. Scripts en `render/`; Blender 5.3 portable en `C:\herramientas`.
 
 ## Estado (diciembre de 2026)
 
