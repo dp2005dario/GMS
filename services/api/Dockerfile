@@ -1,9 +1,10 @@
 FROM python:3.12-slim
 
 WORKDIR /srv
-COPY pyproject.toml .
+COPY pyproject.toml requirements.lock ./
 COPY app ./app
-RUN pip install --no-cache-dir .
+# Versiones exactas (requirements.lock): la imagen y la CI instalan lo mismo
+RUN pip install --no-cache-dir -c requirements.lock .
 COPY alembic.ini .
 COPY migrations ./migrations
 

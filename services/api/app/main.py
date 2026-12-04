@@ -64,6 +64,10 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     lifespan=lifespan,
+    # Las trazas las pone opentelemetry-instrumentation-fastapi (app/tracing.py, ADR 0011). La telemetría nativa de
+    # FastAPI (0.16x) duplicaría los tramos y, con OpenTelemetry 1.46, falla en cada petición (llama a get_logger con
+    # argumentos posicionales que ya no admite).
+    telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False},
     title="GMS API",
     description=(
         "Game Management System architected for Pipeline Integration of Upcoming Titles.\n\n"

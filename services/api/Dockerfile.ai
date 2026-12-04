@@ -3,10 +3,11 @@ FROM python:3.12-slim
 
 WORKDIR /srv
 # PyTorch solo para CPU (el de serie trae CUDA y pesa ~3 GB más)
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
-COPY pyproject.toml .
+RUN pip install --no-cache-dir torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
+COPY pyproject.toml requirements.lock requirements-ai.lock ./
 COPY app ./app
-RUN pip install --no-cache-dir ".[ai]"
+# Versiones exactas: las de la API (requirements.lock) y las de Whisper y CLIP (requirements-ai.lock)
+RUN pip install --no-cache-dir -c requirements.lock -c requirements-ai.lock ".[ai]"
 
 RUN useradd --create-home gms && mkdir -p /models && chown gms /models
 USER gms

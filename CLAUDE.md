@@ -127,8 +127,13 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   toma como objeto anidado («Cannot parse the JSON»).
 - Tema de Keycloak: el CSS genérico de botones va dentro de `:where()`; si no, gana a `.gms-button-primary`.
 - Playwright no intercepta (`page.route`) los saltos de una redirección: para ver a dónde manda Keycloak, `page.on("request")`.
-- Una instalación limpia de la API (`pip install .`) trae FastAPI/OpenTelemetry más nuevos que rompen
-  `test_upload_process_and_read_the_museum`: pasa con la imagen `gms-api` construida. Fijar versiones (pendiente).
+- Python con versiones exactas: `services/api/requirements.lock` (API y tests) y `requirements-ai.lock` (Whisper y
+  CLIP; torch va fijado en `Dockerfile.ai`). Instalar siempre con `pip install -c requirements.lock …` (lo hacen los
+  Dockerfiles y la CI). Para actualizar: instalar sin `-c` en un `python:3.12` limpio, pasar ruff y pytest, y volcar
+  `pip freeze`. Node (`package-lock.json` + `npm ci`) y Go (`go.sum`) ya iban fijados.
+- FastAPI 0.16x trae telemetría OpenTelemetry nativa, activa por defecto: duplica nuestros tramos y con
+  OpenTelemetry 1.46 falla en cada petición (`get_logger() takes 1 positional argument`). Va apagada en `main.py`
+  (`telemetry={…: False}`); las trazas las pone `opentelemetry-instrumentation-fastapi`.
 - Borrar un estudio entero: `app/studio_data.py` (con la sesión del propietario; lo usan la demo y «Borrar mi cuenta»).
 
 - El violeta de marca (#8b7bff) con texto blanco da 3,3:1 (no llega a AA): en la portada los botones principales usan
