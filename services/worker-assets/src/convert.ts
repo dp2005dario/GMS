@@ -84,12 +84,37 @@ async function readGltfJson(bytes: Uint8Array): Promise<Document> {
 }
 
 /** Devuelve el documento y los bytes del GLB normalizado de partida (para validarlo). */
+/**
+ * Un GLB también puede apuntar a texturas en archivos aparte (el Car Kit de Kenney lo hace): como se sube un solo
+ * archivo, no llegarían. Se avisa con el nombre de la textura en vez del error en inglés de la librería.
+ */
+function checkGlbSelfContained(bytes: Uint8Array): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.byteLength < 20 || view.getUint32(16, true) !== 0x4e4f534a) return; // sin bloque JSON: que lo diga la librería
+  const length = view.getUint32(12, true);
+  let json: { images?: { uri?: string }[]; buffers?: { uri?: string }[] };
+  try {
+    json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)));
+  } catch {
+    return;
+  }
+  const external = [...(json.images ?? []), ...(json.buffers ?? [])]
+    .map((item) => item.uri)
+    .filter((uri): uri is string => uri !== undefined && !uri.startsWith("data:"));
+  if (external.length) {
+    throw new InputError(
+      `El .glb usa archivos aparte (${external.slice(0, 3).join(", ")}): expórtalo con las texturas incrustadas`,
+    );
+  }
+}
+
 export async function normalize(bytes: Uint8Array, declared: SourceFormat): Promise<{ document: Document; glb: Uint8Array }> {
   const sniffed = sniffFormat(bytes);
   if (sniffed === null) throw new InputError("No es un archivo glTF, GLB ni FBX");
   if (sniffed !== declared && !(declared === "gltf" && sniffed === "glb")) {
     throw new InputError(`El archivo parece ${sniffed.toUpperCase()}, no ${declared.toUpperCase()}`);
   }
+  if (sniffed === "glb") checkGlbSelfContained(bytes);
   const io = await getIO();
   try {
     if (sniffed === "fbx") {

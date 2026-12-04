@@ -92,6 +92,22 @@ describe("normalización", () => {
     await expect(normalize(glb, "fbx")).rejects.toThrow(/parece GLB/);
   });
 
+  it("explica en español que un .glb con texturas en archivos aparte no se puede procesar", async () => {
+    // Como los coches del Car Kit de Kenney: la imagen apunta a Textures/colormap.png
+    const json = new TextEncoder().encode(
+      JSON.stringify({ asset: { version: "2.0" }, images: [{ uri: "Textures/colormap.png" }] }).padEnd(80, " "),
+    );
+    const glb = new Uint8Array(20 + json.length);
+    const view = new DataView(glb.buffer);
+    view.setUint32(0, 0x46546c67, true); // «glTF»
+    view.setUint32(4, 2, true);
+    view.setUint32(8, glb.length, true);
+    view.setUint32(12, json.length, true);
+    view.setUint32(16, 0x4e4f534a, true); // «JSON»
+    glb.set(json, 20);
+    await expect(normalize(glb, "glb")).rejects.toThrow(/archivos aparte \(Textures\/colormap.png\)/);
+  });
+
   it("acepta un .gltf con los buffers incrustados", async () => {
     const io = await getIO();
     const { json, resources } = await io.writeJSON(await makeModel({ segments: 6, rings: 3 }), { format: 0 as never });
