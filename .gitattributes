@@ -1,2 +1,4 @@
 # Los scripts se ejecutan dentro de contenedores Linux: siempre con finales de línea LF.
 *.sh text eol=lf
+*.sha256 text eol=lf
+*.fbx text eol=lf

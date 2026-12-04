@@ -91,6 +91,21 @@ jobs:
       - name: Imagen de Docker
         run: docker build -t gms-backup .
 
+  worker-assets:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/worker-assets
+    steps:
+      - uses: actions/checkout@v5
+      # Los tests corren en la imagen de desarrollo: trae KTX-Software (ktx) para las texturas KTX2
+      - name: Imagen de desarrollo
+        run: docker build --target dev -t gms-worker-assets-dev .
+      - name: Tipos y tests
+        run: docker run --rm gms-worker-assets-dev sh -c "npm run check && npm test"
+      - name: Imagen de Docker
+        run: docker build -t gms-worker-assets .
+
   cli:
     runs-on: ubuntu-latest
     defaults:
