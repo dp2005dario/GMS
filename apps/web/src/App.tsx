@@ -8,6 +8,8 @@ import { CommandPalette, type Command } from "./components/CommandPalette";
 import { ConfirmArchive, StudioSettings } from "./components/Dialogs";
 import { CreateGame, CreateStudio } from "./components/Forms";
 import { GameView, type GameTab } from "./components/GameView";
+import { InvitationPage, pendingInvitation } from "./components/InvitationPage";
+import { TeamPage } from "./components/TeamPage";
 import { LiveOpsPanel } from "./components/LiveOpsPanel";
 import { AssetsPanel } from "./components/AssetsPanel";
 import { DeploysPanel } from "./components/DeploysPanel";
@@ -26,6 +28,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/callback" element={<Callback />} />
+      <Route path="/invitacion" element={<InvitationPage />} />
       <Route
         path="/play"
         element={
@@ -45,7 +48,8 @@ function Callback() {
   useEffect(() => {
     userManager
       .signinRedirectCallback()
-      .then(() => navigate("/", { replace: true }))
+      // Si venía de un enlace de invitación, vuelve a él para aceptarla
+      .then(() => navigate(pendingInvitation() ? "/invitacion" : "/", { replace: true }))
       .catch((e) => setError(e.message));
   }, [navigate]);
   return <Splash message={error ?? "Iniciando sesión…"} />;
@@ -70,7 +74,10 @@ function Authenticated() {
 }
 
 function Studio() {
-  const { studioSlug, gameSlug, tab: tabParam } = useParams();
+  const { studioSlug, gameSlug: gameParam, tab: tabParam } = useParams();
+  // /:estudio/equipo es la página del equipo (ningún juego puede llamarse «equipo»)
+  const teamPage = gameParam === "equipo";
+  const gameSlug = teamPage ? undefined : gameParam;
   const tab: GameTab =
     tabParam === "liveops" || tabParam === "qa" || tabParam === "telemetry" || tabParam === "deploys" || tabParam === "assets"
       ? tabParam
@@ -101,6 +108,7 @@ function Studio() {
   const [archiving, setArchiving] = useState<Game | null>(null);
   const [buildsVersion, setBuildsVersion] = useState(0);
   const [configVersion, setConfigVersion] = useState(0);
+  const [teamVersion, setTeamVersion] = useState(0);
   const { toasts, push } = useToasts();
 
   const studio = studios?.find((s) => s.slug === studioSlug) ?? studios?.[0] ?? null;
@@ -171,6 +179,18 @@ function Studio() {
       if (event.type === "game.created") push("growing", `Nuevo juego: ${p.name}`);
     }
     if (event.type === "studio.updated") api.studios().then(setStudios);
+    if (event.resource_type === "member" || event.resource_type === "invitation") {
+      setTeamVersion((v) => v + 1);
+      const m = event.payload as { name?: string; role?: string };
+      if (event.type === "member.joined") push("growing", `${m.name ?? "Alguien"} entró en el equipo`);
+      // Si el cambio es sobre mí (rol, juegos, fecha), recargo mis estudios para ver el acceso nuevo
+      if (event.type === "member.updated" || event.type === "member.removed") api.studios().then(setStudios);
+    }
+    if (event.type === "access.expired") {
+      push("problem", `Tu pase en ${studio?.name ?? "el estudio"} ha caducado`);
+      api.studios().then(setStudios);
+      navigate("/", { replace: true });
+    }
     if (event.resource_type === "rollout") {
       setDeploysVersion((v) => v + 1);
       const d = event.payload as { version?: string; percent?: number; automatic?: boolean; reasons?: string[] };
@@ -216,6 +236,7 @@ function Studio() {
       ...(games ?? []).map((g) => ({ id: g.id, label: g.name, hint: "Juego", run: () => openGame(g) })),
       { id: "new-game", label: "Conectar juego", hint: "Acción", run: () => setNewGame(true) },
       { id: "settings", label: "Ajustes del estudio", hint: "Acción", run: () => setSettings(true) },
+      { id: "team", label: "Equipo, invitaciones y permisos", hint: "Estudio", run: () => navigate(`/${studio?.slug}/equipo`) },
       ...(["dev", "qa", "prod"] as Env[]).map((e) => ({
         id: `env-${e}`,
         label: `Cambiar a ${e}`,
@@ -224,12 +245,14 @@ function Studio() {
       })),
       { id: "logout", label: "Cerrar sesión", hint: "Cuenta", run: () => logout() },
     ],
-    [games, openGame],
+    [games, openGame, navigate, studio?.slug],
   );
 
   let content;
   if (studios === null) content = <Splash message="Cargando tu estudio…" inline />;
   else if (!studio) content = <CreateStudio onCreated={(s) => (setStudios([...studios, s]), navigate(`/${s.slug}`))} />;
+  else if (teamPage)
+    content = <TeamPage studio={studio} games={games ?? []} refreshKey={teamVersion} notify={push} />;
   else if (newGame || (games && games.length === 0))
     content = (
       <CreateGame
@@ -296,12 +319,14 @@ function Studio() {
       />
       <Sidebar
         games={games ?? []}
-        selectedId={newGame ? null : (game?.id ?? null)}
+        selectedId={newGame || teamPage ? null : (game?.id ?? null)}
         online={online}
         adding={newGame || (games !== null && games.length === 0)}
         onSelect={(g) => (setNewGame(false), openGame(g))}
         onNewGame={() => setNewGame(true)}
         onSettings={() => setSettings(true)}
+        onTeam={() => (setNewGame(false), navigate(`/${studio?.slug}/equipo`))}
+        teamActive={teamPage}
       />
       <main className="stage">{content}</main>
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}

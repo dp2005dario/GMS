@@ -7,23 +7,27 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit
-from app.auth import require_role, studio_member
+from app.auth import require, studio_member
 from app.db import get_session
 from app.ids import uuid7
 from app.models import ENVIRONMENTS, Environment, Game, GamePlatform, Membership
 from app.schemas import GameCreate, GameOut, GameUpdate, slugify
 
 router = APIRouter(prefix="/v1/studios/{studio_id}/games", tags=["Juegos"])
+# Rutas de la web que cuelgan del estudio (/:estudio/equipo): un juego no puede llamarse así
+RESERVED_SLUGS = {"equipo"}
 
 
 @router.post("", response_model=GameOut, status_code=status.HTTP_201_CREATED)
 async def create_game(
     body: GameCreate,
-    membership: Membership = Depends(require_role("owner", "admin")),
+    membership: Membership = Depends(require("games.manage")),
     session: AsyncSession = Depends(get_session),
 ) -> Game:
     studio_id = membership.studio_id
     slug = body.slug or slugify(body.name)
+    if slug in RESERVED_SLUGS:
+        slug = f"{slug}-juego"
     game = Game(
         id=uuid7(),
         studio_id=studio_id,
@@ -69,7 +73,7 @@ async def list_games(
 async def update_game(
     game_id: UUID,
     body: GameUpdate,
-    membership: Membership = Depends(require_role("owner", "admin")),
+    membership: Membership = Depends(require("games.manage")),
     session: AsyncSession = Depends(get_session),
 ) -> Game:
     """Renombra, archiva o restaura un juego. Archivar no borra nada: builds y crónica se conservan."""

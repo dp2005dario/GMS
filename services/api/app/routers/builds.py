@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit
-from app.auth import require_role, studio_member
+from app.auth import require, studio_member
 from app.config import settings
 from app.db import get_session
 from app.ids import uuid7
@@ -23,8 +23,6 @@ from app.schemas import BuildCreate, BuildOut, BuildUploadTicket
 from app.storage import Storage, get_storage
 
 router = APIRouter(prefix="/v1/studios/{studio_id}/games/{game_id}/builds", tags=["Builds"])
-
-UPLOADERS = ("owner", "admin", "developer")
 
 
 async def _game(session: AsyncSession, studio_id: UUID, game_id: UUID, *, lock: bool = False) -> Game:
@@ -48,7 +46,7 @@ async def _build(session: AsyncSession, game_id: UUID, build_id: UUID) -> Build:
 async def register_build(
     game_id: UUID,
     body: BuildCreate,
-    membership: Membership = Depends(require_role(*UPLOADERS)),
+    membership: Membership = Depends(require("builds.upload")),
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> dict:
@@ -99,7 +97,7 @@ async def register_build(
 async def complete_upload(
     game_id: UUID,
     build_id: UUID,
-    membership: Membership = Depends(require_role(*UPLOADERS)),
+    membership: Membership = Depends(require("builds.upload")),
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> Build:

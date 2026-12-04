@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit, liveops
-from app.auth import require_role, studio_member
+from app.auth import require, studio_member
 from app.db import get_session
 from app.models import ApiKey, ConfigParameter, ConfigVersion, Environment, Game, Membership
 from app.schemas import (
@@ -27,9 +27,6 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/v1/studios/{studio_id}/games/{game_id}", tags=["LiveOps"])
-
-OPERATORS = ("owner", "admin", "developer")
-APPROVERS = ("owner", "admin")
 
 
 async def _game(session: AsyncSession, studio_id: UUID, game_id: UUID) -> Game:
@@ -91,7 +88,7 @@ async def list_parameters(
 async def define_parameters(
     game_id: UUID,
     body: list[ParameterIn],
-    membership: Membership = Depends(require_role(*APPROVERS)),
+    membership: Membership = Depends(require("liveops.approve")),
     session: AsyncSession = Depends(get_session),
 ) -> list[ConfigParameter]:
     """Define qué valores del juego se pueden cambiar en vivo y dentro de qué límites."""
@@ -180,7 +177,7 @@ async def change_config(
     game_id: UUID,
     env: EnvName,
     body: ConfigChange,
-    membership: Membership = Depends(require_role(*OPERATORS)),
+    membership: Membership = Depends(require("liveops.change")),
     session: AsyncSession = Depends(get_session),
 ) -> ConfigVersion:
     """Cambia valores en vivo. Dentro del corredor seguro se aplica al instante; fuera, o si el
@@ -246,7 +243,7 @@ async def _pending(session: AsyncSession, studio_id: UUID, game_id: UUID, versio
 async def approve_config(
     game_id: UUID,
     version_id: UUID,
-    membership: Membership = Depends(require_role(*APPROVERS)),
+    membership: Membership = Depends(require("liveops.approve")),
     session: AsyncSession = Depends(get_session),
 ) -> ConfigVersion:
     """Segunda llave: la aprueba alguien distinto de quien propuso el cambio."""
@@ -280,7 +277,7 @@ async def approve_config(
 async def reject_config(
     game_id: UUID,
     version_id: UUID,
-    membership: Membership = Depends(require_role(*APPROVERS)),
+    membership: Membership = Depends(require("liveops.approve")),
     session: AsyncSession = Depends(get_session),
 ) -> ConfigVersion:
     version = await _pending(session, membership.studio_id, game_id, version_id)
@@ -305,7 +302,7 @@ async def revert_config(
     game_id: UUID,
     env: EnvName,
     body: ConfigRevert,
-    membership: Membership = Depends(require_role(*OPERATORS)),
+    membership: Membership = Depends(require("liveops.change")),
     session: AsyncSession = Depends(get_session),
 ) -> ConfigVersion:
     """«Revertir configuración»: vuelve a los valores de una versión anterior al instante.
@@ -366,7 +363,7 @@ async def create_key(
     game_id: UUID,
     env: EnvName,
     body: ApiKeyCreate,
-    membership: Membership = Depends(require_role(*APPROVERS)),
+    membership: Membership = Depends(require("liveops.keys")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     game = await _game(session, membership.studio_id, game_id)
@@ -403,7 +400,7 @@ async def create_key(
 async def list_keys(
     game_id: UUID,
     env: EnvName,
-    membership: Membership = Depends(require_role(*APPROVERS)),
+    membership: Membership = Depends(require("liveops.keys")),
     session: AsyncSession = Depends(get_session),
 ) -> list[ApiKey]:
     game = await _game(session, membership.studio_id, game_id)
@@ -418,7 +415,7 @@ async def list_keys(
 async def revoke_key(
     game_id: UUID,
     key_id: UUID,
-    membership: Membership = Depends(require_role(*APPROVERS)),
+    membership: Membership = Depends(require("liveops.keys")),
     session: AsyncSession = Depends(get_session),
 ) -> ApiKey:
     api_key = await session.scalar(select(ApiKey).where(ApiKey.id == key_id, ApiKey.game_id == game_id))

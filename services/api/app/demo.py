@@ -13,6 +13,7 @@ import json
 import logging
 import math
 import random
+import secrets
 import time
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -41,6 +42,7 @@ from app.models import (
     Environment,
     Game,
     GamePlatform,
+    Invitation,
     Membership,
     Release,
     Rollout,
@@ -200,6 +202,7 @@ async def reset(session: AsyncSession) -> None:
         "environments",
         "game_platforms",
         "games",
+        "invitations",
         "memberships",
     ):
         await session.execute(text(f"DELETE FROM {table} WHERE studio_id = :s"), {"s": studio_id})
@@ -415,6 +418,7 @@ async def seed(session: AsyncSession) -> UUID:
             data={"game": slug, "env": "prod", "number": 3},
         )
         await _seed_bugs(session, studio.id, game, envs, team, storage, now)
+    await _seed_team(session, studio.id, games, team, lucia, now)
     try:
         # SAVEPOINT: si el museo falla a medias, se deshace solo él y el resto de la demo sigue en pie
         async with session.begin_nested():
@@ -422,6 +426,87 @@ async def seed(session: AsyncSession) -> UUID:
     except Exception:  # noqa: BLE001 - sin almacenamiento (o sin modelos) la demo funciona igual, sin museo
         log.warning("No se pudo sembrar el museo de assets de la demo", exc_info=True)
     return studio.id
+
+
+# Pases de freelance de la demo: (email, nombre, rol, juego, días hasta el fin del acceso, nota)
+FREELANCERS = [
+    ("ivan@demo.gms", "Iván Romero", "artist", "cripta-cronos", 12, "Animación de enemigos (freelance)"),
+    ("paula@demo.gms", "Paula Sanz", "qa", "circuito-cronos", -3, "QA externa del primer playtest"),
+]
+
+
+async def _seed_team(session: AsyncSession, studio_id: UUID, games: dict[str, UUID], team, lucia, now) -> None:
+    """Equipo de la demo: dos pases de freelance (uno en vigor y otro caducado) e invitaciones en cada estado."""
+
+    def invitation(role, *, hours, note, game=None, until_days=None, created=None):
+        return Invitation(
+            studio_id=studio_id,
+            role=role,
+            game_ids=[games[game]] if game else None,
+            access_until=now + timedelta(days=until_days) if until_days is not None else None,
+            # De muestra: el secreto no se guarda en ningún sitio, así que nadie puede aceptarlas
+            token_hash=hashlib.sha256(secrets.token_bytes(32)).hexdigest(),
+            expires_at=(created or now) + timedelta(hours=hours),
+            note=note,
+            created_by=lucia.id,
+            created_at=created or now,
+        )
+
+    async def record(actor, action, resource_type, resource_id, data):
+        await audit.record(
+            session,
+            studio_id=studio_id,
+            actor_id=actor,
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            data=data,
+        )
+
+    for email, name, role, game, days, note in FREELANCERS:
+        user = await _user(session, email, name)
+        created = now - timedelta(days=20 if days < 0 else 6)
+        inv = invitation(
+            role, hours=168, note=note, game=game, until_days=days + (20 if days < 0 else 6), created=created
+        )
+        inv.access_until = now + timedelta(days=days)
+        inv.accepted_by, inv.accepted_at = user.id, created + timedelta(hours=3)
+        session.add(inv)
+        session.add(
+            Membership(
+                studio_id=studio_id,
+                user_id=user.id,
+                role=role,
+                game_ids=[games[game]],
+                expires_at=inv.access_until,
+                invited_by=lucia.id,
+                note=note,
+                created_at=inv.accepted_at,
+            )
+        )
+        await session.flush()
+        await record(lucia.id, "invitation.created", "invitation", inv.id, {"role": role, "note": note})
+        await record(
+            user.id,
+            "member.joined",
+            "member",
+            user.id,
+            {"name": name, "role": role, "games": [str(games[game])], "access_until": inv.access_until.isoformat()},
+        )
+    pending = [
+        invitation("developer", hours=120, note="Programación de gameplay (incorporación en enero)"),
+        invitation("artist", hours=72, note="Laura, texturas del circuito", game="circuito-cronos", until_days=45),
+    ]
+    revoked = invitation(
+        "viewer", hours=168, note="Inversor (se le enseñará en persona)", created=now - timedelta(days=2)
+    )
+    revoked.revoked_at, revoked.revoked_by = now - timedelta(days=1), lucia.id
+    expired = invitation("qa", hours=48, note="Playtester que no llegó a entrar", created=now - timedelta(days=9))
+    session.add_all([*pending, revoked, expired])
+    await session.flush()
+    for inv in [*pending, revoked, expired]:
+        await record(lucia.id, "invitation.created", "invitation", inv.id, {"role": inv.role, "note": inv.note})
+    await record(lucia.id, "invitation.revoked", "invitation", revoked.id, {"role": revoked.role, "note": revoked.note})
 
 
 async def _seed_deploys(session, studio, game, envs, platforms, lucia, marcos, storage, now) -> None:
@@ -596,7 +681,19 @@ async def _replays_current(session: AsyncSession) -> bool:
         )
     )
     museum = {a.slug for a in demo_assets.available()} <= slugs
-    return _fixture_hashes() <= {h for h, _ in rows} and voices >= len(VOICES) and bool(releases) and museum
+    invitations = await session.scalar(
+        select(func.count())
+        .select_from(Invitation)
+        .join(Studio, Studio.id == Invitation.studio_id)
+        .where(Studio.slug == DEMO_SLUG)
+    )
+    return (
+        _fixture_hashes() <= {h for h, _ in rows}
+        and voices >= len(VOICES)
+        and bool(releases)
+        and museum
+        and bool(invitations)
+    )
 
 
 async def ensure_seeded(force: bool = False) -> None:

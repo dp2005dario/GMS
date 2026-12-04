@@ -21,6 +21,19 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
   return days === 1 ? "ayer" : `hace ${days} días`;
 }
 
+/** Lo mismo hacia delante: «en 5 min», «en 3 h», «mañana», «en 7 días». */
+export function timeUntil(iso: string, now: Date = new Date()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now.getTime()) / 1000);
+  if (seconds <= 0) return relativeTime(iso, now);
+  if (seconds < 60) return "en unos segundos";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `en ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `en ${hours} h`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "mañana" : `en ${days} días`;
+}
+
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 1);

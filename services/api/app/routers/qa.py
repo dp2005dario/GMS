@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit
-from app.auth import require_role, studio_member
+from app.auth import require, studio_member
 from app.config import settings
 from app.db import get_session
 from app.models import BugReport, Environment, Game, Membership
@@ -21,8 +21,6 @@ from app.schemas import BugReportOut, BugReportUpdate, ReportStatus
 from app.storage import Storage, get_storage
 
 router = APIRouter(prefix="/v1/studios/{studio_id}/games/{game_id}/reports", tags=["QA"])
-
-TRIAGERS = ("owner", "admin", "developer", "qa")
 
 
 async def _report(session: AsyncSession, studio_id: UUID, game_id: UUID, number: int) -> BugReport:
@@ -106,7 +104,7 @@ async def update_report(
     game_id: UUID,
     number: int,
     body: BugReportUpdate,
-    membership: Membership = Depends(require_role(*TRIAGERS)),
+    membership: Membership = Depends(require("qa.triage")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     report = await _report(session, membership.studio_id, game_id, number)

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assets as museum
 from app import audit
-from app.auth import require_role, studio_member
+from app.auth import require, studio_member
 from app.config import settings
 from app.db import get_session
 from app.ids import uuid7
@@ -38,6 +38,7 @@ from app.models import (
     Membership,
     User,
 )
+from app.permissions import roles_for
 from app.schemas import (
     AssetBudgetIn,
     AssetCreate,
@@ -61,9 +62,8 @@ from app.storage import Storage, get_storage
 log = logging.getLogger("gms.assets")
 router = APIRouter(prefix="/v1/studios/{studio_id}", tags=["Assets"])
 
-UPLOADERS = ("owner", "admin", "developer", "artist")
-APPROVERS = ("owner", "admin")
-COMMENTERS = ("owner", "admin", "developer", "artist", "qa")
+UPLOADERS = roles_for("assets.upload")
+APPROVERS = roles_for("assets.approve")
 THUMBNAIL_TTL = 3600
 
 
@@ -206,12 +206,17 @@ async def _version_out(version: AssetVersion, variants: list[AssetVariant], stor
 @router.post("/assets", response_model=AssetUploadTicket, status_code=status.HTTP_201_CREATED)
 async def register_asset(
     body: AssetCreate,
-    membership: Membership = Depends(require_role(*UPLOADERS)),
+    membership: Membership = Depends(require("assets.upload")),
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> dict:
     fmt = _source_format(body)
     studio_id = membership.studio_id
+    if membership.game_ids is not None and body.game_id is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Tu pase es para algunos juegos: el asset tiene que ser de uno de ellos",
+        )
     if body.game_id is not None:
         game = await session.scalar(select(Game).where(Game.id == body.game_id, Game.studio_id == studio_id))
         if game is None:
@@ -239,8 +244,17 @@ async def register_asset(
         platform_status={},
         created_by=membership.user_id,
     )
-    session.add(asset)
-    await session.flush()
+    # Un pase por juegos no ve los slugs de los demás juegos (RLS): si choca, se prueba con un sufijo
+    for attempt in range(5):
+        try:
+            async with session.begin_nested():
+                session.add(asset)
+                await session.flush()
+            break
+        except IntegrityError:
+            if attempt == 4:
+                raise HTTPException(status.HTTP_409_CONFLICT, "No se pudo dar un identificador al asset") from None
+            asset.slug = slug = f"{base}-{uuid7().hex[-5:]}"
     version = _new_version(asset, 1, body, fmt, membership.user_id)
     session.add(version)
     await session.flush()
@@ -262,7 +276,7 @@ async def register_asset(
 async def register_version(
     asset_ref: str,
     body: AssetFileIn,
-    membership: Membership = Depends(require_role(*UPLOADERS)),
+    membership: Membership = Depends(require("assets.upload")),
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> dict:
@@ -282,7 +296,7 @@ async def register_version(
 async def complete_upload(
     asset_ref: str,
     number: int,
-    membership: Membership = Depends(require_role(*UPLOADERS)),
+    membership: Membership = Depends(require("assets.upload")),
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> dict:
@@ -327,7 +341,7 @@ async def complete_upload(
 async def reprocess_version(
     asset_ref: str,
     number: int,
-    membership: Membership = Depends(require_role(*UPLOADERS)),
+    membership: Membership = Depends(require("assets.upload")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Vuelve a pasar la versión por el pipeline (p. ej. tras cambiar los presupuestos)."""
@@ -662,7 +676,7 @@ async def download_link(
 async def update_asset(
     asset_ref: str,
     body: AssetUpdate,
-    membership: Membership = Depends(require_role(*UPLOADERS)),
+    membership: Membership = Depends(require("assets.upload")),
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> dict:
@@ -692,7 +706,7 @@ SUBMIT_STATES = {"wip", "review"}
 async def review_asset(
     asset_ref: str,
     body: AssetReviewIn,
-    membership: Membership = Depends(require_role(*COMMENTERS)),
+    membership: Membership = Depends(require("assets.comment")),
     session: AsyncSession = Depends(get_session),
 ) -> AssetReviewOut:
     """Comentar (con un ángulo de cámara si se quiere) y/o cambiar el estado de revisión.
@@ -780,7 +794,7 @@ async def set_budget(
     kind: AssetKind,
     platform: Platform,
     body: AssetBudgetIn,
-    membership: Membership = Depends(require_role(*APPROVERS)),
+    membership: Membership = Depends(require("assets.budgets")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Cambia un presupuesto y recalcula los semáforos de todos los assets de ese tipo."""
@@ -810,7 +824,7 @@ async def set_budget(
 async def reset_budget(
     kind: AssetKind,
     platform: Platform,
-    membership: Membership = Depends(require_role(*APPROVERS)),
+    membership: Membership = Depends(require("assets.budgets")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Vuelve al presupuesto de serie."""

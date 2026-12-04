@@ -10,16 +10,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import audit, deploys
-from app.auth import require_role, studio_member
+from app.auth import require, studio_member
 from app.db import get_session
 from app.demo import DEMO_DEPLOY, DEMO_SLUG
 from app.models import Build, Environment, Game, GamePlatform, Membership, Release, Rollout, RolloutCheck, Studio
+from app.permissions import roles_for
 from app.routers.telemetry import get_redis
 
 router = APIRouter(prefix="/v1/studios/{studio_id}/games/{game_id}/environments/{env}/deploys", tags=["Despliegues"])
 
-OPERATORS = ("owner", "admin", "developer")
-APPROVERS = ("owner", "admin")
+APPROVERS = roles_for("deploys.promote")
 
 
 class RolloutIn(BaseModel):
@@ -150,7 +150,7 @@ async def start_rollout(
     game_id: UUID,
     env: str,
     body: RolloutIn,
-    membership: Membership = Depends(require_role(*OPERATORS)),
+    membership: Membership = Depends(require("deploys.operate")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Empieza un lanzamiento. Si la plataforma aún no tiene versión estable, se publica directamente."""
@@ -242,7 +242,7 @@ async def control(
     env: str,
     rollout_id: UUID,
     action: str,
-    membership: Membership = Depends(require_role(*OPERATORS)),
+    membership: Membership = Depends(require("deploys.operate")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """pause · resume · promote (salta a la siguiente etapa; solo owner/admin) · rollback."""

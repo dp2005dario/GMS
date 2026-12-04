@@ -29,6 +29,8 @@ export function useStudioEvents(studioId: string | undefined, onEvent: (event: S
             signal: controller.signal,
           });
           if (response.status === 401) await renewDemo(); // pase de demo de antes de reiniciar la API
+          // Ya no es miembro (o su pase caducó): no tiene sentido reintentar
+          if (response.status === 403 || response.status === 404) return;
           if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
           delay = 1000;
           await readStream(response.body, (event) => handler.current(event));

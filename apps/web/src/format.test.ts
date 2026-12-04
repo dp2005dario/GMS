@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { gameHue, humanBytes, initials, relativeTime } from "./format";
+import { gameHue, humanBytes, initials, relativeTime, timeUntil } from "./format";
 
 describe("formato", () => {
   it("tamaños legibles", () => {
@@ -25,4 +25,15 @@ describe("formato", () => {
     expect(gameHue("ecos-del-vacio")).toEqual(gameHue("ecos-del-vacio"));
     expect(gameHue("cualquier-juego")).not.toContain("#FF7A59");
   });
+});
+
+describe("timeUntil", () => {
+  const now = new Date("2026-12-04T10:00:00Z");
+  it("cuenta hacia delante", () => {
+    expect(timeUntil("2026-12-04T10:05:00Z", now)).toBe("en 5 min");
+    expect(timeUntil("2026-12-04T13:00:00Z", now)).toBe("en 3 h");
+    expect(timeUntil("2026-12-05T10:00:00Z", now)).toBe("mañana");
+    expect(timeUntil("2026-12-11T10:00:00Z", now)).toBe("en 7 días");
+  });
+  it("si ya pasó, habla en pasado", () => expect(timeUntil("2026-12-01T10:00:00Z", now)).toBe("hace 3 días"));
 });

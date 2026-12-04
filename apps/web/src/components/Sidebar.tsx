@@ -1,6 +1,6 @@
 import type { Game } from "../api";
 import { gameHue, initials } from "../format";
-import { GearIcon, PlusIcon, PulseIcon } from "./Icons";
+import { GearIcon, TeamIcon, PlusIcon, PulseIcon } from "./Icons";
 
 type Props = {
   games: Game[];
@@ -10,9 +10,11 @@ type Props = {
   onSelect: (game: Game) => void;
   onNewGame: () => void;
   onSettings: () => void;
+  onTeam: () => void;
+  teamActive: boolean;
 };
 
-export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame, onSettings }: Props) {
+export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame, onSettings, onTeam, teamActive }: Props) {
   return (
     <nav className="sidebar" aria-label="Juegos">
       <div className="sidebar-games">
@@ -48,6 +50,14 @@ export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame
             {online === null ? "…" : online ? "Online" : "Sin conexión"}
           </span>
         </div>
+        <button
+          className={`icon-button ${teamActive ? "active" : ""}`}
+          aria-label="Equipo"
+          title="Equipo, invitaciones y permisos"
+          onClick={onTeam}
+        >
+          <TeamIcon />
+        </button>
         <button className="icon-button" aria-label="Ajustes del estudio" title="Ajustes del estudio" onClick={onSettings}>
           <GearIcon />
         </button>

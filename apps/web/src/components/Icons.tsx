@@ -62,3 +62,11 @@ export const MoreIcon = ({ size = 18 }: Props) => (
     <circle cx="19" cy="12" r="1" />
   </svg>
 );
+export const TeamIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5" />
+    <circle cx="17" cy="9" r="2.4" />
+    <path d="M16.5 14.4c2.4.1 4 1.5 4.5 4.1" />
+  </svg>
+);

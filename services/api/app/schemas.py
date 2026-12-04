@@ -42,6 +42,9 @@ class StudioOut(BaseModel):
     slug: str
     created_at: datetime
     role: str | None = None
+    # Si es un pase: hasta cuándo y para qué juegos (None = sin límite)
+    access_until: datetime | None = None
+    game_ids: list[UUID] | None = None
 
 
 class GameCreate(BaseModel):
@@ -95,6 +98,7 @@ class AuditEntryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     seq: int
     actor_id: UUID | None
+    actor_name: str | None = None
     action: str
     resource_type: str
     resource_id: UUID | None

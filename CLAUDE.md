@@ -34,7 +34,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 4 · Copias de seguridad: pg_dump cifrado con age, comprobadas restaurándolas, retención, réplica Azure opcional (ADR 0010) | ✅ |
 | 4 · Trazas distribuidas: OpenTelemetry → Jaeger, de Caddy a cada consulta, también a través de la outbox (ADR 0011) | ✅ |
 | 5 · Bloque 1 · Museo de assets: motor glTF-Transform, presupuestos por plataforma, optimización a KTX2/meshopt, CLIP + pgvector, revisión anclada, CLI `gms asset`, pestaña web (ADR 0012) | ✅ |
-| 5 · Bloque 2 · equipo/invitaciones/permisos · Bloque 3 · portada (landing) | ⚪ |
+| 5 · Bloque 2 · Equipo: invitaciones por enlace (sha256, un solo uso), pases de freelance por juegos y fecha aplicados en RLS, matriz de permisos única (`app/permissions.py`), crónica filtrable (ADR 0013) | ✅ |
+| 5 · Bloque 3 · portada (landing) | ⚪ |
 | 6 · Las 10 pantallas idénticas a las imágenes asentadas + tema de Keycloak en estilo GMS y en español | ⚪ |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
@@ -44,6 +45,9 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   PostgreSQL 17 con **Row Level Security**: la API usa el rol `gms_app` y fija `app.user_id`/`app.studio_id`
   por transacción; las tareas de sistema usan el propietario. Crónica (auditoría) encadenada con hashes;
   eventos con **outbox** → Redis Streams `gms:events` → SSE a la web.
+  **Permisos**: `require("clave")` de `app/permissions.py` (la misma tabla que sirve `GET /v1/permissions` a la web);
+  no listas de roles sueltas. RLS: `gms_access()` (membresía activa y no caducada si hay `app.user_id`) y
+  `gms_games()` (juegos del pase) dentro de cada política, siempre como `(SELECT …)` para que sean InitPlan.
   Tareas de fondo en el `lifespan` de `app/main.py`: publicador de eventos, demo, controlador de despliegues.
 - **Trazas** (`app/tracing.py`, `services/ingest/internal/tracing`): Caddy abre la traza (`tracing` en el Caddyfile) y
   decide el muestreo (`GMS_TRACE_RATIO`); API, ingesta y worker de IA la continúan con `traceparent`. El muestreador
@@ -101,6 +105,11 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - CI en GitHub Actions (`.github/workflows/ci.yml`): api, ingest, backup, cli, web, compose.
 
 ## Lecciones aprendidas (no repetir)
+
+- `col = ANY((SELECT f()))` con una función que devuelve `uuid[]` falla («uuid = uuid[]»): hace falta `::uuid[]`.
+- Quien sale del estudio o es quitado: escribe antes la crónica y luego borra la membresía (si no, RLS ya no deja
+  leer la entrada anterior para encadenar el hash).
+- `/:estudio/equipo` es una ruta de la web: el slug de juego «equipo» está reservado.
 
 - Un decorador mal colocado en `main.py` tumbó la API: el test `test_api_starts_with_the_rollout_controller_enabled`
   arranca la API con todas las tareas de fondo; mantenerlo.

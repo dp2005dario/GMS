@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Me, Studio } from "../api";
 import { logout } from "../auth";
 import { initials } from "../format";
+import { accessLabel } from "../team";
 import { BellIcon, ChevronIcon, GearIcon, SearchIcon } from "./Icons";
 
 export type Env = "dev" | "qa" | "prod";
@@ -48,6 +49,14 @@ export function Topbar({ me, studio, studios, env, onEnv, onStudio, onSearch }: 
                 </button>
               ))}
             </div>
+          )}
+          {studio && (studio.access_until || studio.game_ids) && (
+            <span
+              className="pass active topbar-pass"
+              title="Tu acceso a este estudio es un pase de freelance: solo algunos juegos o hasta una fecha"
+            >
+              Pase{studio.access_until ? ` · ${accessLabel(studio.access_until)}` : ""}
+            </span>
           )}
         </div>
         <button className="search" onClick={onSearch}>

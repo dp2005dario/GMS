@@ -1,28 +1,9 @@
 // Llamadas a la API del museo de assets (separadas de assets.ts, que son tipos y funciones puras con tests).
 
-import { ApiError } from "./api";
+import { ApiError, request } from "./api";
 import { assetQuery, type Anchor, type AssetDetail, type AssetFilters, type AssetPage, type Review, type ReviewStatus } from "./assets";
-import { accessToken, isDemo, renewDemo } from "./auth";
+import { accessToken } from "./auth";
 import type { Platform } from "./platforms";
-
-async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
-  const token = await accessToken();
-  const response = await fetch(`/api${path}`, {
-    method,
-    headers: {
-      Accept: "application/json",
-      ...(body ? { "Content-Type": "application/json" } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (response.status === 401 && !retried && isDemo() && (await renewDemo())) return request(method, path, body, true);
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, typeof payload.detail === "string" ? payload.detail : "Algo ha fallado, inténtalo de nuevo");
-  }
-  return response.json() as Promise<T>;
-}
 
 export const assetsApi = {
   list: (studio: string, filters: AssetFilters, cursor?: string) =>

@@ -11,7 +11,7 @@ from uuid import UUID
 
 import anyio
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -91,8 +91,16 @@ async def current_user(
     return user
 
 
+def active(membership: Membership | None, now: datetime | None = None) -> bool:
+    """¿Sigue en vigor? Un pase caducado es como no ser miembro (RLS piensa lo mismo)."""
+    if membership is None:
+        return False
+    return membership.expires_at is None or membership.expires_at > (now or datetime.now(UTC))
+
+
 async def studio_member(
     studio_id: UUID,
+    request: Request,
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Membership:
@@ -100,11 +108,26 @@ async def studio_member(
     membership = await session.scalar(
         select(Membership).where(Membership.studio_id == studio_id, Membership.user_id == user.id)
     )
-    expired = membership is not None and membership.expires_at and membership.expires_at <= datetime.now(UTC)
-    if membership is None or expired:
+    if not active(membership):
         # 404 y no 403: no revelamos que el estudio existe.
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudio no encontrado")
+    # Un pase limitado a algunos juegos no ve los demás (RLS también los oculta: esto da un 404 claro)
+    game = request.path_params.get("game_id")
+    if membership.game_ids is not None and game is not None and str(game) not in {str(g) for g in membership.game_ids}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Juego no encontrado")
     return membership
+
+
+def require(permission: str):
+    """Dependencia: el miembro debe tener este permiso (ver app/permissions.py)."""
+    from app.permissions import allowed
+
+    async def check(membership: Membership = Depends(studio_member)) -> Membership:
+        if not allowed(permission, membership.role, limited=membership.game_ids is not None):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Tu rol no permite esta acción")
+        return membership
+
+    return check
 
 
 def require_role(*roles: str):
@@ -116,7 +139,7 @@ def require_role(*roles: str):
     return check
 
 
-async def member_from_token(token: str | None, studio_id: UUID) -> bool:
+async def member_from_token(token: str | None, studio_id: UUID) -> Membership | None:
     """Comprobación de pertenencia con su propia sesión corta (para streams de larga duración)."""
     from app.db import get_sessionmaker
 
@@ -129,9 +152,9 @@ async def member_from_token(token: str | None, studio_id: UUID) -> bool:
     async with get_sessionmaker()() as session, session.begin():
         user = await session.scalar(select(User).where(User.external_id == claims["sub"]))
         if user is None:
-            return False
+            return None
         await set_context(session, user_id=user.id, studio_id=studio_id)
         membership = await session.scalar(
             select(Membership).where(Membership.studio_id == studio_id, Membership.user_id == user.id)
         )
-        return membership is not None
+        return membership if active(membership) else None

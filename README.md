@@ -96,7 +96,8 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | 3 · QA y telemetría: bugs con repetición exacta y nota de voz (Whisper), `gms reproduce`, matemáticas deterministas, telemetría en Go y prueba de carga | ✅ Hecha |
 | 4 · Despliegues graduales con reversión automática, copias de seguridad cifradas y comprobadas, trazas distribuidas (OpenTelemetry + Jaeger) | ✅ Hecha |
 | 5 · Museo de assets: presupuesto por plataforma, optimización automática, búsqueda con IA, revisión anclada | ✅ Hecha |
-| 5 · Equipo e invitaciones, portada | ⚪ Pendiente |
+| 5 · Equipo: invitaciones por enlace, pases de freelance con caducidad (también en RLS), matriz de permisos, crónica filtrable | ✅ Hecha |
+| 5 · Portada | ⚪ Pendiente |
 | 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
 
 ## Probar sin registrarse
@@ -193,6 +194,20 @@ gms asset pull thornwarden --platform switch   # la variante optimizada para Swi
 ```
 
 Por qué está hecho así: [`docs/adr/0012-museo-de-assets.md`](docs/adr/0012-museo-de-assets.md).
+
+### Equipo, invitaciones y pases de freelance
+
+En **Equipo** (icono de personas, abajo en la barra lateral, o `/<estudio>/equipo`):
+
+- **Invitar** crea un enlace de un solo uso con rol y caducidad. Se manda por donde se quiera; quien no tenga cuenta
+  la crea al abrirlo y entra directamente. El secreto va en el fragmento (`#t=…`) y GMS solo guarda su SHA-256.
+- Un **pase de freelance** limita el acceso a algunos juegos y hasta una fecha. Al llegar, el acceso se pierde solo:
+  lo comprueba la API y, además, PostgreSQL con Row Level Security.
+- **Permisos** enseña la matriz que aplica la API, sacada de la misma tabla (`services/api/app/permissions.py`).
+- **Crónica**: quién hizo qué, filtrable, con la verificación de la cadena de hashes.
+
+En la demo hay un pase activo (Iván, solo Cripta Cronos) y uno caducado (Paula). Por qué está hecho así:
+[`docs/adr/0013-equipo-invitaciones-y-pases.md`](docs/adr/0013-equipo-invitaciones-y-pases.md).
 
 ### Copias de seguridad
 

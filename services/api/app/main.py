@@ -9,7 +9,7 @@ from app import demo, events, health, storage, tracing
 from app.auth import current_user
 from app.config import settings
 from app.models import User
-from app.routers import assets, builds, demo_router, deploys, games, liveops, qa, runtime, studios, telemetry
+from app.routers import assets, builds, demo_router, deploys, games, liveops, qa, runtime, studios, team, telemetry
 from app.schemas import UserOut
 
 log = logging.getLogger("gms")
@@ -97,6 +97,7 @@ app.include_router(deploys.router)
 app.include_router(telemetry.router)
 app.include_router(runtime.router)
 app.include_router(assets.router)
+app.include_router(team.router)
 app.include_router(demo_router.router)
 
 

@@ -1,7 +1,15 @@
 import { accessToken, isDemo, renewDemo } from "./auth";
 import type { Platform } from "./platforms";
 
-export type Studio = { id: string; name: string; slug: string; role: string | null };
+export type Studio = {
+  id: string;
+  name: string;
+  slug: string;
+  role: string | null;
+  /** Si es un pase de freelance: hasta cuándo y para qué juegos (null = sin límite). */
+  access_until?: string | null;
+  game_ids?: string[] | null;
+};
 export type Environment = { id: string; name: "dev" | "qa" | "prod" };
 export type Game = {
   id: string;
@@ -163,7 +171,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const token = await accessToken();
   const response = await fetch(`/api${path}`, {
     method,
@@ -183,6 +191,7 @@ async function request<T>(method: string, path: string, body?: unknown, retried 
     const detail = typeof payload.detail === "string" ? payload.detail : "Algo ha fallado, inténtalo de nuevo";
     throw new ApiError(response.status, detail);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 

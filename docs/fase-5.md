@@ -81,7 +81,7 @@ técnica, antes/después de la optimización, historial de versiones y revisión
 
 ---
 
-## 2 · Equipo y permisos
+## 2 · Equipo y permisos ✅ (ADR 0013)
 
 - **Invitaciones por enlace** (no hay servicio de email gratuito fiable): enlace firmado, de un solo uso, con
   rol, caducidad y quién lo creó. Revocables. Al aceptarlo, si no tiene cuenta, Keycloak con registro abierto.
