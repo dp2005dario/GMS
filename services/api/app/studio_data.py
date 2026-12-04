@@ -34,6 +34,8 @@ TABLES = (
     "game_platforms",
     "games",
     "invitations",
+    "permission_uses",
+    "guard_rules",
     "memberships",
 )
 

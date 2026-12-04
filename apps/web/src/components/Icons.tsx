@@ -114,3 +114,75 @@ export const CubeIcon = ({ size = 18 }: Props) => (
     <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
   </svg>
 );
+
+// ---------- Pantalla 9: personas y accesos ----------
+export const PersonIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0 1 16 0" />
+  </svg>
+);
+export const KeyIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <circle cx="7.5" cy="15.5" r="4.5" />
+    <path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2 2" />
+  </svg>
+);
+export const DocIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+    <path d="M14 3v5h5M9 13h6M9 17h6" />
+  </svg>
+);
+export const CloudIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18Z" />
+  </svg>
+);
+export const ShieldIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
+export const LockIcon = ({ size = 18, open = false }: Props & { open?: boolean }) => (
+  <svg {...base(size)}>
+    <rect x="5" y="11" width="14" height="10" rx="2" />
+    <path d={open ? "M8 11V7a4 4 0 0 1 7.5-2" : "M8 11V7a4 4 0 0 1 8 0v4"} />
+  </svg>
+);
+export const LinkIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </svg>
+);
+export const DatabaseIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <ellipse cx="12" cy="5" rx="8" ry="3" />
+    <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+  </svg>
+);
+export const CheckIcon = ({ size = 16 }: Props) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12 3 3 5-6" />
+  </svg>
+);
+export const ClockIcon = ({ size = 16 }: Props) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
+export const MailIcon = ({ size = 16 }: Props) => (
+  <svg {...base(size)}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="m3 7 9 6 9-6" />
+  </svg>
+);
+export const DoorIcon = ({ size = 16 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M14 3H6v18h8M14 3l5 2v14l-5 2V3ZM11 12h.01" />
+  </svg>
+);

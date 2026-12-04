@@ -32,7 +32,13 @@ class EmbedRequest(BaseModel):
 
 
 def embed_app(state: dict) -> FastAPI:
-    app = FastAPI(title="GMS · worker de IA", docs_url=None, redoc_url=None)
+    # Sin la telemetría nativa de FastAPI 0.16x: con OpenTelemetry 1.46 falla en cada petición (ver app/main.py)
+    app = FastAPI(
+        title="GMS · worker de IA",
+        docs_url=None,
+        redoc_url=None,
+        telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False},
+    )
 
     @app.get("/health")
     async def health() -> dict:

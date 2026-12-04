@@ -243,6 +243,7 @@ async def register_asset(
         current_version=0,
         platform_status={},
         created_by=membership.user_id,
+        owner_id=membership.user_id,
     )
     # Un pase por juegos no ve los slugs de los demás juegos (RLS): si choca, se prueba con un sufijo
     for attempt in range(5):

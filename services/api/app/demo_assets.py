@@ -74,7 +74,8 @@ class DemoAsset:
     game: str | None = None
     tags: tuple[str, ...] = ()
     description: str | None = None
-    uploader: str = "sara@demo.gms"
+    # Rafa (arte, en plantilla) sube casi todo; Sara (pase de freelance) los personajes animados de la cripta
+    uploader: str = "rafa@demo.gms"
     notes: tuple[str | None, ...] = ()
     reviews: tuple[Review, ...] = ()
     # Duplicado a propósito: mismo modelo con el JSON retocado (otro sha256, mismo aspecto)
@@ -90,6 +91,8 @@ def _dungeon(file: str, slug: str, name: str, kind: str, tags: tuple[str, ...], 
     credits = (
         KAYKIT_SKELETONS if file.startswith("Skeleton") else KAYKIT_ADVENTURERS if file == "Knight" else KAYKIT_DUNGEON
     )
+    if credits is not KAYKIT_DUNGEON:
+        kw.setdefault("uploader", "sara@demo.gms")
     return DemoAsset(slug, name, kind, (f"dungeon/{file}.glb",), credits, "cripta-cronos", tags, **kw)
 
 
@@ -446,6 +449,7 @@ async def seed(
             current_version=0,
             platform_status={},
             created_by=uploader.id,
+            owner_id=uploader.id,
             created_at=clock,
             updated_at=clock,
         )

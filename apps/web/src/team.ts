@@ -13,6 +13,10 @@ export type Member = {
   game_ids: string[] | null;
   games: string[] | null;
   note: string | null;
+  title?: string | null;
+  task?: string | null;
+  presence?: "available" | "busy" | "away" | null;
+  deliveries?: number;
   invited_by: string | null;
   joined_at: string;
   status: "active" | "expired";
@@ -26,6 +30,9 @@ export type Invitation = {
   access_until: string | null;
   expires_at: string;
   note: string | null;
+  task?: string | null;
+  sent_to?: string | null;
+  sent_at?: string | null;
   created_by: string | null;
   created_at: string;
   accepted_by: string | null;
@@ -33,7 +40,11 @@ export type Invitation = {
   revoked_at: string | null;
   status: "pending" | "accepted" | "revoked" | "expired";
 };
-export type InvitationCreated = Invitation & { token: string; path: string };
+export type InvitationCreated = Invitation & {
+  token: string;
+  path: string;
+  email_status?: "sent" | "failed" | "disabled" | "demo" | "none";
+};
 export type InvitationPreview = {
   studio: string;
   role: Role;
@@ -50,7 +61,77 @@ export type Matrix = {
   roles: { key: Role; label: string; description: string }[];
   permissions: { key: string; group: string; label: string; roles: Role[]; for_passes: boolean }[];
   pass_roles: Role[];
+  zones: { key: string; label: string; description: string; permissions: string[] }[];
 };
+
+// ---------- Personas y accesos (bloque 6.4) ----------
+
+export type Person = { user_id: string; name: string; avatar_url: string | null };
+export type GuardRule = {
+  action: string;
+  label: string;
+  description: string;
+  approvals: number;
+  configurable: boolean;
+  approver_roles: string[];
+};
+export type PendingApproval = {
+  kind: "deploy" | "config";
+  action: string;
+  id: string;
+  title: string;
+  detail: string;
+  platform: string | null;
+  game_id: string;
+  game_slug: string | null;
+  env: string | null;
+  created_at: string;
+  requested_by: Person | null;
+  approvers: Person[];
+  can_approve: boolean;
+};
+export type Guard = { rules: GuardRule[]; pending: PendingApproval[]; can_edit: boolean };
+export type ReviewItem =
+  | {
+      kind: "unused";
+      user_id: string;
+      name: string;
+      avatar_url: string | null;
+      role: Role;
+      zones: string[];
+      zone_labels: string[];
+      suggestion: Role | null;
+      suggestion_label: string | null;
+    }
+  | { kind: "expiring"; user_id: string; name: string; avatar_url: string | null; expires_at: string };
+export type AccessReview = { unused: number; expiring: number; items: ReviewItem[] };
+export type Kit = {
+  role: Role;
+  role_label: string;
+  zones: { key: string; label: string; state: "open" | "read" | "closed" }[];
+  connections: { name: string; detail: string }[];
+  steps: { key: string; label: string; detail: string; auto: boolean; done: boolean }[];
+  done: number;
+  total: number;
+  template: boolean;
+};
+export type Offboarding = {
+  user_id: string;
+  name: string;
+  role: Role;
+  assets: { id: string; name: string; review_status: string }[];
+  invitations: number;
+  pending_approvals: boolean;
+  reassign_to: (Person & { role: Role })[];
+  keeps: string[];
+};
+export type StorageUsage = {
+  used_bytes: number;
+  quota_bytes: number;
+  by_type: { key: string; label: string; bytes: number }[];
+  measured_at: string;
+};
+export type Connection = { key: string; label: string; breaks: string; state: "ok" | "down" | "off"; ms: number | null };
 export type AuditEntry = {
   seq: number;
   actor_id: string | null;
@@ -156,6 +237,18 @@ export function describe(entry: Pick<AuditEntry, "action" | "data">): string {
       return `quitó a ${name} del equipo`;
     case "member.left":
       return "salió del equipo";
+    case "member.offboarded":
+      return `aplicó la salida segura a ${name}${d.assets ? ` (sus ${d.assets} assets pasan a ${d.to})` : ""}`;
+    case "member.pass_expired":
+      return `caducó el pase de ${name}${d.assets ? `: sus ${d.assets} entregas pasan a ${d.to}` : ""}`;
+    case "guard.rule_changed":
+      return `cambió la regla «${d.label ?? d.action}»: ${d.to === 2 ? "doble llave" : "una llave"}`;
+    case "deploy.requested":
+      return `pidió publicar ${d.version ?? "una versión"} en producción (espera la segunda llave)`;
+    case "deploy.approved":
+      return `dio la segunda llave a ${d.version ?? "un lanzamiento"} en producción`;
+    case "deploy.rejected":
+      return `rechazó publicar ${d.version ?? "un lanzamiento"} en producción`;
     case "invitation.created":
       return `creó una invitación como ${role}${d.note ? ` («${d.note}»)` : ""}`;
     case "invitation.revoked":

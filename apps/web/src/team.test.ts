@@ -18,7 +18,7 @@ const member = (over: Partial<Member>): Member => ({
   you: false,
   ...over,
 });
-const MATRIX = { roles: [], permissions: [], pass_roles: ["developer", "qa", "artist", "viewer"] } as Matrix;
+const MATRIX = { roles: [], permissions: [], zones: [], pass_roles: ["developer", "qa", "artist", "viewer"] } as Matrix;
 
 group("accessLabel", () => {
   it("sin fecha no dice nada", () => expect(accessLabel(null, NOW)).toBeNull());

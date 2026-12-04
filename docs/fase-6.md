@@ -720,3 +720,37 @@ pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una
   - comprobar la confirmación de vincular cuentas (`login-idp-link-confirm`), que sin un proveedor real no se puede
     provocar.
 
+
+### Bloque 6.4 (4 dic 2026): lo que cambió respecto al plan
+
+- **Motor de escenas 3D** (`apps/web/src/scene/engine.ts`) y **Vista 2D** nacen aquí, con el edificio. El edificio es
+  procedural (sin modelos) y se descarga aparte (`Building3D`, 13 KB más Three.js): la portada sigue sin Three.js.
+- **Plantas = zonas de la matriz de permisos** (`ZONES` en `app/permissions.py`): Producción, LiveOps, Programación,
+  Arte y QA. El simulador y el edificio usan el mismo cálculo que la API: un fixture compartido lo comprueba en pytest
+  y en vitest. Los propietarios y los administradores trabajan en la planta de Producción. LiveOps no tiene residentes:
+  es una planta de permisos.
+- **Equipo de la demo:**
+  - **Noelia pasa a administración** («Directora creativa»).
+  - **Sara es la freelance** («Animaciones del jefe final», solo Cripta Cronos, 27 días).
+  - Paula tiene un pase caducado.
+  - **Iván sale de la demo.**
+  - Ana y Pablo tienen Arte sin usar: son los «2 accesos sin usar en 30 días».
+- **Guardián de producción** de verdad: con doble llave, un despliegue a prod espera la aprobación de otra persona
+  (estado `awaiting`). La demo trae uno pendiente: Jorge con Cripta Cronos 0.4.0 en Steam.
+- **Almacenamiento y conexiones se adelantan** con los servicios internos: Keycloak, RustFS, correo, IA local y Jaeger,
+  comprobados de verdad. Discord, GitHub, Blender, Godot y Ollama aparecerán cuando exista su integración: nunca se
+  pinta «Conectado» sin comprobarlo.
+- La comprobación de conexiones destapó un fallo: el worker de IA devolvía 500 en todas sus rutas (la telemetría nativa
+  de FastAPI). Arreglado.
+- **Invitar por email** (opcional) además del enlace, con un **encargo** que la persona ve en su **kit de bienvenida**.
+  Los pasos automáticos del kit se marcan solos al hacerlos.
+- **Salida segura**: los assets cambian de responsable, no de autor. Los pases caducados entregan sus assets a quien
+  invitó.
+- Comprobado con Playwright a 1440×810 (`capturas/6.4/`):
+  - axe sin fallos en 3D y en 2D;
+  - movimiento reducido;
+  - las cuatro pestañas;
+  - dar la segunda llave como visitante, la limpieza («Se queda como está») y el plan de salida segura.
+- Pendiente para el 6.5 (pantalla 9 · B): simulacro de brecha (la planta en coral = alcanzable ya está en el
+  edificio), Auditoría e Infraestructura con su diseño propio (hoy son la crónica y los detalles en la columna
+  izquierda).

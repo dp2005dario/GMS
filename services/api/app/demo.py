@@ -25,7 +25,7 @@ import anyio
 import jwt
 import redis.asyncio as redis
 from cryptography.hazmat.primitives.asymmetric import rsa
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -42,8 +42,10 @@ from app.models import (
     Environment,
     Game,
     GamePlatform,
+    GuardRule,
     Invitation,
     Membership,
+    PermissionUse,
     Release,
     Rollout,
     Studio,
@@ -59,18 +61,70 @@ VISITOR_SUB = "demo:visitante"
 VISITOR_EMAIL = "visitante@demo.gms"
 TOKEN_TTL = timedelta(hours=2)
 
-# Equipo ficticio del estudio de demo (nombres inventados). Sus fotos, si existen, están en DEMO_AVATARS
+# Equipo ficticio del estudio de demo (nombres inventados). Sus fotos, si existen, están en DEMO_AVATARS.
+# Sara entra con un pase de freelance (ver _seed_team), como en la imagen asentada de la pantalla 9.
 TEAM = [
     ("lucia@demo.gms", "Lucía Ortega", "owner"),
     ("jorge@demo.gms", "Jorge Prieto", "admin"),
+    ("noelia@demo.gms", "Noelia Ruiz", "admin"),
     ("marcos@demo.gms", "Marcos Vidal", "developer"),
     ("javier@demo.gms", "Javier Molina", "developer"),
     ("ana@demo.gms", "Ana Torres", "developer"),
-    ("noelia@demo.gms", "Noelia Ruiz", "qa"),
     ("pablo@demo.gms", "Pablo Serrano", "qa"),
     ("sara@demo.gms", "Sara Gil", "artist"),
     ("rafa@demo.gms", "Rafa Ndiaye", "artist"),
 ]
+# Puesto y disponibilidad que cada persona comparte (None: no la comparte; es voluntaria)
+TITLES = {
+    "lucia@demo.gms": ("Directora del estudio", "available"),
+    "jorge@demo.gms": ("Productor", "available"),
+    "noelia@demo.gms": ("Directora creativa", "available"),
+    "marcos@demo.gms": ("Programador de gameplay", "available"),
+    "javier@demo.gms": ("Programador", "busy"),
+    "ana@demo.gms": ("Programadora de herramientas", None),
+    "pablo@demo.gms": ("QA", "available"),
+    "sara@demo.gms": ("Animadora · freelance", "available"),
+    "rafa@demo.gms": ("Artista 3D", "away"),
+}
+# Último uso de cada permiso (días atrás) para «Limpieza de permisos». Ana no ha tocado Arte y Pablo no ha
+# comentado en el museo: «2 accesos sin usar en 30 días», como en la imagen. Los demás usan lo que tienen.
+USAGE_DAYS = {
+    "jorge@demo.gms": {
+        "deploys.operate": 1,
+        "deploys.approve": 2,
+        "liveops.approve": 3,
+        "liveops.change": 2,
+        "builds.upload": 4,
+        "assets.comment": 5,
+        "qa.triage": 6,
+    },
+    "noelia@demo.gms": {
+        "liveops.approve": 1,
+        "assets.approve": 2,
+        "assets.comment": 2,
+        "qa.triage": 3,
+        "liveops.change": 9,
+        "builds.upload": 12,
+    },
+    "marcos@demo.gms": {
+        "builds.upload": 0,
+        "deploys.operate": 1,
+        "liveops.change": 1,
+        "assets.comment": 6,
+        "qa.triage": 4,
+    },
+    "javier@demo.gms": {
+        "builds.upload": 1,
+        "deploys.operate": 2,
+        "liveops.change": 3,
+        "assets.upload": 8,
+        "qa.triage": 5,
+    },
+    "ana@demo.gms": {"builds.upload": 2, "deploys.operate": 6, "liveops.change": 11, "qa.triage": 3},
+    "pablo@demo.gms": {"qa.triage": 0},
+    "rafa@demo.gms": {"assets.upload": 1, "assets.comment": 1},
+    "sara@demo.gms": {"assets.upload": 2, "assets.comment": 3},
+}
 
 # Retratos de personas ficticias generadas con IA (ver CREDITOS.md). El nombre del archivo es el del email
 # (noelia.webp para noelia@demo.gms); el visitante usa invitado-1. Si falta un archivo, esa persona va con iniciales.
@@ -245,12 +299,26 @@ async def seed(session: AsyncSession) -> UUID:
     visitor = await _user(session, VISITOR_EMAIL, "Visitante", VISITOR_SUB)
     lucia, marcos = team["lucia@demo.gms"], team["marcos@demo.gms"]
 
+    now = datetime.now(UTC)
     studio = Studio(id=uuid7(), name="Estudio Cronos (demo)", slug=DEMO_SLUG)
     await set_context(session, studio_id=studio.id)
     session.add(studio)
     await session.flush()
     for email, _, role in TEAM:
-        session.add(Membership(studio_id=studio.id, user_id=team[email].id, role=role))
+        title, presence = TITLES[email]
+        user = team[email]
+        # Disponibilidad compartida: en la demo dura hasta después del restablecimiento de la noche
+        user.presence, user.presence_until = presence, (now + timedelta(hours=30)) if presence else None
+        session.add(
+            Membership(
+                studio_id=studio.id,
+                user_id=user.id,
+                role=role,
+                title=title,
+                # En el equipo desde hace meses (la limpieza de permisos no mira a quien acaba de llegar)
+                created_at=now - timedelta(days=120),
+            )
+        )
     session.add(Membership(studio_id=studio.id, user_id=visitor.id, role="admin"))
     await audit.record(
         session,
@@ -263,7 +331,6 @@ async def seed(session: AsyncSession) -> UUID:
     )
 
     storage = get_storage()
-    now = datetime.now(UTC)
     games: dict[str, UUID] = {}
     for name, slug, engine, platforms, params, critical in (
         (
@@ -443,19 +510,116 @@ async def seed(session: AsyncSession) -> UUID:
         )
         await _seed_bugs(session, studio.id, game, envs, team, storage, now)
     await _seed_team(session, studio.id, games, team, lucia, now)
+    await _seed_guardian(session, studio.id, games["cripta-cronos"], team, storage, now)
     try:
         # SAVEPOINT: si el museo falla a medias, se deshace solo él y el resto de la demo sigue en pie
         async with session.begin_nested():
             await demo_assets.seed(session, studio.id, games, team, storage, now)
     except Exception:  # noqa: BLE001 - sin almacenamiento (o sin modelos) la demo funciona igual, sin museo
         log.warning("No se pudo sembrar el museo de assets de la demo", exc_info=True)
+    await _seed_usage(session, studio.id, team, now)
     return studio.id
+
+
+async def _seed_guardian(session, studio_id: UUID, game_id: UUID, team, storage, now) -> None:
+    """Guardián de producción: doble llave para publicar en prod y Jorge esperando la segunda (la de Noelia)."""
+    lucia, jorge = team["lucia@demo.gms"], team["jorge@demo.gms"]
+    session.add(GuardRule(studio_id=studio_id, action="deploys.production", approvals=2, updated_by=lucia.id))
+    await session.flush()
+    await audit.record(
+        session,
+        studio_id=studio_id,
+        actor_id=lucia.id,
+        action="guard.rule_changed",
+        resource_type="guard_rule",
+        data={"action": "deploys.production", "label": "Publicar en producción", "from": 1, "to": 2},
+    )
+    prod = await session.scalar(select(Environment).where(Environment.game_id == game_id, Environment.name == "prod"))
+    stable = await session.get(Release, (prod.id, "steam"))
+    number = 1 + (await session.scalar(select(func.max(Build.number)).where(Build.game_id == game_id)) or 0)
+    content = b"Cripta Cronos 0.4.0 (steam) - build de demostracion de GMS\n"
+    key = f"studios/{studio_id}/games/{game_id}/builds/{number}/steam-demo.bin"
+    build = Build(
+        studio_id=studio_id,
+        game_id=game_id,
+        number=number,
+        platform="steam",
+        version="0.4.0",
+        commit_sha=hashlib.sha1(f"cripta-guardian{number}".encode()).hexdigest(),
+        branch="main",
+        status="uploaded",
+        object_key=key,
+        size_bytes=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        created_by=jorge.id,
+        created_at=now - timedelta(hours=2),
+        uploaded_at=now - timedelta(hours=2),
+    )
+    session.add(build)
+    try:
+        await anyio.to_thread.run_sync(storage.put_object, key, content)
+    except Exception:  # noqa: BLE001
+        log.warning("No se pudo subir la build de demo", exc_info=True)
+    await session.flush()
+    await audit.record(
+        session,
+        studio_id=studio_id,
+        actor_id=jorge.id,
+        action="build.uploaded",
+        resource_type="build",
+        resource_id=build.id,
+        data={"number": number, "platform": "steam", "version": "0.4.0"},
+    )
+    rollout = Rollout(
+        studio_id=studio_id,
+        game_id=game_id,
+        environment_id=prod.id,
+        platform="steam",
+        build_id=build.id,
+        baseline_build_id=stable.build_id if stable else None,
+        status="awaiting",
+        stages=DEMO_DEPLOY["stages"],
+        stage=0,
+        percent=0,
+        bake_seconds=DEMO_DEPLOY["bake_seconds"],
+        thresholds=DEMO_DEPLOY["thresholds"],
+        stage_started_at=now,
+        reason="La cripta nueva y el jefe final",
+        created_by=jorge.id,
+    )
+    session.add(rollout)
+    await session.flush()
+    await audit.record(
+        session,
+        studio_id=studio_id,
+        actor_id=jorge.id,
+        action="deploy.requested",
+        resource_type="rollout",
+        resource_id=rollout.id,
+        data={"game_id": str(game_id), "env": "prod", "platform": "steam", "version": "0.4.0", "percent": 0},
+    )
+
+
+async def _seed_usage(session, studio_id: UUID, team, now) -> None:
+    """Uso de permisos de la demo (la siembra lo hace todo «ahora»: se reescribe con fechas creíbles)."""
+    await session.execute(delete(PermissionUse).where(PermissionUse.studio_id == studio_id))
+    for email, uses in USAGE_DAYS.items():
+        for permission, days in uses.items():
+            session.add(
+                PermissionUse(
+                    studio_id=studio_id,
+                    user_id=team[email].id,
+                    permission=permission,
+                    last_used_at=now - timedelta(days=days, hours=3),
+                )
+            )
+    await session.flush()
 
 
 # Pases de freelance de la demo: (email, nombre, rol, juego, días hasta el fin del acceso, nota)
 FREELANCERS = [
-    ("ivan@demo.gms", "Iván Romero", "artist", "cripta-cronos", 12, "Animación de enemigos (freelance)"),
-    ("paula@demo.gms", "Paula Sanz", "qa", "circuito-cronos", -3, "QA externa del primer playtest"),
+    ("sara@demo.gms", "Sara Gil", "artist", "cripta-cronos", 27, "Sara, animación", "Animaciones del jefe final"),
+    ("paula@demo.gms", "Paula Sanz", "qa", "circuito-cronos", -3, "QA externa del primer playtest", None),
 ]
 
 
@@ -487,7 +651,7 @@ async def _seed_team(session: AsyncSession, studio_id: UUID, games: dict[str, UU
             data=data,
         )
 
-    for email, name, role, game, days, note in FREELANCERS:
+    for email, name, role, game, days, note, task in FREELANCERS:
         user = await _user(session, email, name)
         created = now - timedelta(days=20 if days < 0 else 6)
         inv = invitation(
@@ -495,21 +659,20 @@ async def _seed_team(session: AsyncSession, studio_id: UUID, games: dict[str, UU
         )
         inv.access_until = now + timedelta(days=days)
         inv.accepted_by, inv.accepted_at = user.id, created + timedelta(hours=3)
+        inv.task = task
         session.add(inv)
-        session.add(
-            Membership(
-                studio_id=studio_id,
-                user_id=user.id,
-                role=role,
-                game_ids=[games[game]],
-                expires_at=inv.access_until,
-                invited_by=lucia.id,
-                note=note,
-                created_at=inv.accepted_at,
-            )
+        # Sara ya está en TEAM (con su foto y sus subidas al museo): su membresía pasa a ser el pase
+        membership = await session.scalar(
+            select(Membership).where(Membership.studio_id == studio_id, Membership.user_id == user.id)
         )
+        if membership is None:
+            membership = Membership(studio_id=studio_id, user_id=user.id, role=role, title="QA externa")
+            session.add(membership)
+        membership.role, membership.game_ids, membership.expires_at = role, [games[game]], inv.access_until
+        membership.invited_by, membership.note, membership.task = lucia.id, note, task
+        membership.created_at = inv.accepted_at
         await session.flush()
-        await record(lucia.id, "invitation.created", "invitation", inv.id, {"role": role, "note": note})
+        await record(lucia.id, "invitation.created", "invitation", inv.id, {"role": role, "note": note, "task": task})
         await record(
             user.id,
             "member.joined",
@@ -717,6 +880,15 @@ async def _replays_current(session: AsyncSession) -> bool:
         and bool(releases)
         and museum
         and bool(invitations)
+        # Bloque 6.4: el guardián de producción (si falta, la demo es de antes: se vuelve a sembrar)
+        and bool(
+            await session.scalar(
+                select(func.count())
+                .select_from(GuardRule)
+                .join(Studio, Studio.id == GuardRule.studio_id)
+                .where(Studio.slug == DEMO_SLUG)
+            )
+        )
         and await _people_current(session, await session.scalar(select(Studio.id).where(Studio.slug == DEMO_SLUG)))
     )
 
@@ -781,6 +953,27 @@ async def approve_visitor_proposals() -> int:
                 data={"number": version.number, "changes": version.changes},
             )
             approved += 1
+        # Y Noelia da la segunda llave a lo que el visitante lance en producción (guardián de producción)
+        from app.routers.deploys import decide
+
+        noelia = await session.scalar(select(User).where(User.email == "noelia@demo.gms"))
+        awaiting = await session.scalars(
+            select(Rollout).where(
+                Rollout.studio_id == studio_id,
+                Rollout.status == "awaiting",
+                Rollout.created_by == visitor.id,
+                Rollout.created_at < cutoff,
+            )
+        )
+        for rollout in list(awaiting):
+            game = await session.get(Game, rollout.game_id)
+            environment = await session.get(Environment, rollout.environment_id)
+            try:
+                async with session.begin_nested():
+                    await decide(session, game, environment, rollout, (noelia or lucia).id, True)
+                approved += 1
+            except Exception:  # noqa: BLE001 - p. ej. la build ya es la estable: se deja como está
+                log.info("La demo no pudo aprobar el lanzamiento %s", rollout.id)
     return approved
 
 

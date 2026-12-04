@@ -128,6 +128,18 @@ services:
       # Trazas → Jaeger (OTLP por HTTP). GMS_TRACE_RATIO: parte de las trazas nuevas que se guardan (1 = todas)
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
       GMS_TRACE_RATIO: ${GMS_TRACE_RATIO:-1}
+      # Invitaciones por correo: el mismo SMTP que Keycloak (por defecto, el buzón local Mailpit)
+      GMS_SMTP_HOST: ${GMS_SMTP_HOST:-mail}
+      GMS_SMTP_PORT: ${GMS_SMTP_PORT:-1025}
+      GMS_SMTP_FROM: ${GMS_SMTP_FROM:-no-responder@gms.local}
+      GMS_SMTP_USER: ${GMS_SMTP_USER:-}
+      GMS_SMTP_PASSWORD: ${GMS_SMTP_PASSWORD:-}
+      GMS_SMTP_STARTTLS: ${GMS_SMTP_STARTTLS:-false}
+      # Dirección pública de la web (enlaces de los correos)
+      GMS_PUBLIC_URL: ${GMS_PUBLIC_URL:-http://localhost:8090}
+      # Conexiones que se comprueban en «Equipo → Conexiones»
+      GMS_KEYCLOAK_HEALTH_URL: http://keycloak:8080/auth/realms/gms
+      GMS_JAEGER_HEALTH_URL: http://jaeger:16686/
     volumes:
       - ../apps/web/public/assets:/srv/demo_assets:ro
     depends_on:

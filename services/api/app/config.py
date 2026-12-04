@@ -51,6 +51,20 @@ class Settings(BaseSettings):
     # un duplicado real da 1,0; piezas distintas del mismo pack (muro y muro con arco, dos coches) 0,95-0,97
     duplicate_threshold: float = 0.98
 
+    # Correo (invitaciones). Sin host, no se envía nada y la invitación se comparte con su enlace.
+    smtp_host: str | None = Field(None, alias="GMS_SMTP_HOST")
+    smtp_port: int = Field(1025, alias="GMS_SMTP_PORT")
+    smtp_from: str = Field("no-responder@gms.local", alias="GMS_SMTP_FROM")
+    smtp_user: str | None = Field(None, alias="GMS_SMTP_USER")
+    smtp_password: str | None = Field(None, alias="GMS_SMTP_PASSWORD")
+    smtp_starttls: bool = Field(False, alias="GMS_SMTP_STARTTLS")
+    public_url: str = Field("http://localhost:8090", alias="GMS_PUBLIC_URL")
+    # Cuota de almacenamiento de cada estudio (plan gratuito)
+    studio_quota_gb: float = Field(25, alias="GMS_STUDIO_QUOTA_GB")
+    # Conexiones que enseña «Equipo → Conexiones» (vacío: no se comprueba)
+    keycloak_health_url: str | None = Field(None, alias="GMS_KEYCLOAK_HEALTH_URL")
+    jaeger_health_url: str | None = Field(None, alias="GMS_JAEGER_HEALTH_URL")
+
     # Keycloak (OpenID Connect)
     # Emisor tal como lo ve el navegador: es el valor "iss" de los tokens.
     oidc_issuer: str = "http://localhost:8090/auth/realms/gms"

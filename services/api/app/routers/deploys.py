@@ -9,12 +9,24 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import audit, deploys
+from app import audit, deploys, people
 from app.auth import require, studio_member
 from app.db import get_session
 from app.demo import DEMO_DEPLOY, DEMO_SLUG
-from app.models import Build, Environment, Game, GamePlatform, Membership, Release, Rollout, RolloutCheck, Studio
-from app.permissions import roles_for
+from app.models import (
+    Build,
+    Environment,
+    Game,
+    GamePlatform,
+    GuardRule,
+    Membership,
+    Release,
+    Rollout,
+    RolloutCheck,
+    Studio,
+    User,
+)
+from app.permissions import allowed, roles_for
 from app.routers.telemetry import get_redis
 
 router = APIRouter(prefix="/v1/studios/{studio_id}/games/{game_id}/environments/{env}/deploys", tags=["Despliegues"])
@@ -84,6 +96,12 @@ async def _rollout(session: AsyncSession, r: Rollout, checks: int = 0) -> dict:
         "thresholds": deploys.DEFAULT_THRESHOLDS | r.thresholds,
         "stage_started_at": r.stage_started_at.isoformat(),
         "reason": r.reason,
+        "created_by": await session.scalar(select(User.display_name).where(User.id == r.created_by))
+        if r.created_by
+        else None,
+        "approved_by": await session.scalar(select(User.display_name).where(User.id == r.approved_by))
+        if r.approved_by
+        else None,
         "created_at": r.created_at.isoformat(),
         "finished_at": r.finished_at.isoformat() if r.finished_at else None,
         "build": _build(await session.get(Build, r.build_id)),
@@ -130,7 +148,7 @@ async def overview(
             .limit(30)
         )
     )
-    live = {r.platform: r for r in rollouts if r.status in ("running", "paused")}
+    live = {r.platform: r for r in rollouts if r.status in ("awaiting", "running", "paused")}
     rows = []
     for p in sorted(platforms):
         stable_build = await session.get(Build, releases[p].build_id) if p in releases else None
@@ -141,7 +159,7 @@ async def overview(
                 "rollout": await _rollout(session, live[p], checks=40) if p in live else None,
             }
         )
-    history = [await _rollout(session, r) for r in rollouts if r.status not in ("running", "paused")][:10]
+    history = [await _rollout(session, r) for r in rollouts if r.status not in ("awaiting", "running", "paused")][:10]
     return {"env": env, "platforms": rows, "history": history}
 
 
@@ -165,6 +183,8 @@ async def start_rollout(
         raise HTTPException(status.HTTP_409_CONFLICT, "Esa build ya es la versión estable")
     now = datetime.now(UTC)
     first = current is None
+    # Guardián de producción: con la regla en 2 llaves, el lanzamiento espera a que otra persona lo apruebe
+    awaiting = env == "prod" and await guard_approvals(session, game.studio_id, "deploys.production") >= 2
     thresholds = dict(body.thresholds)
     studio = await session.get(Studio, game.studio_id)
     if studio and studio.slug == DEMO_SLUG:
@@ -177,16 +197,16 @@ async def start_rollout(
         platform=build.platform,
         build_id=build.id,
         baseline_build_id=current.build_id if current else None,
-        status="completed" if first else "running",
+        status="awaiting" if awaiting else "completed" if first else "running",
         stages=[100] if first else body.stages,
         stage=0,
-        percent=100 if first else body.stages[0],
+        percent=0 if awaiting else 100 if first else body.stages[0],
         bake_seconds=body.bake_seconds,
         thresholds=thresholds,
         stage_started_at=now,
         reason=body.reason,
         created_by=membership.user_id,
-        finished_at=now if first else None,
+        finished_at=now if first and not awaiting else None,
     )
     platform = build.platform  # tras un fallo de flush los objetos caducan: se guarda antes
     session.add(rollout)
@@ -196,7 +216,7 @@ async def start_rollout(
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"Ya hay un lanzamiento en curso para {platform} en {env}"
         ) from None
-    if first:
+    if first and not awaiting:
         session.add(
             Release(
                 environment_id=environment.id,
@@ -211,7 +231,7 @@ async def start_rollout(
         session,
         studio_id=game.studio_id,
         actor_id=membership.user_id,
-        action="deploy.released" if first else "deploy.started",
+        action="deploy.requested" if awaiting else "deploy.released" if first else "deploy.started",
         resource_type="rollout",
         resource_id=rollout.id,
         data={
@@ -234,6 +254,95 @@ async def _live(session: AsyncSession, game: Game, environment: Environment, rol
     if rollout is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lanzamiento no encontrado")
     return rollout
+
+
+async def guard_approvals(session: AsyncSession, studio_id: UUID, action: str) -> int:
+    stored = {
+        r.action: r.approvals for r in await session.scalars(select(GuardRule).where(GuardRule.studio_id == studio_id))
+    }
+    return people.approvals_for(action, stored)
+
+
+class ApprovalIn(BaseModel):
+    approve: bool
+    reason: str | None = Field(default=None, max_length=300)
+
+
+async def decide(
+    session: AsyncSession,
+    game: Game,
+    environment: Environment,
+    rollout: Rollout,
+    approver_id: UUID,
+    approve: bool,
+    reason: str | None = None,
+) -> None:
+    """Aplica la segunda llave (o el rechazo) a un lanzamiento que espera. También la usa la demo (app/demo.py)."""
+    now = datetime.now(UTC)
+    rollout.approved_by, rollout.approved_at = approver_id, now
+    build = await session.get(Build, rollout.build_id)
+    current = await session.get(Release, (environment.id, rollout.platform))
+    released = False
+    if not approve:
+        rollout.status, rollout.finished_at = "cancelled", now
+    elif current is not None and current.build_id == rollout.build_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esa build ya es la versión estable")
+    elif current is None:
+        # Primera versión de la plataforma: se publica directamente
+        rollout.status, rollout.percent, rollout.finished_at = "completed", 100, now
+        session.add(
+            Release(
+                environment_id=environment.id,
+                platform=rollout.platform,
+                studio_id=game.studio_id,
+                game_id=game.id,
+                build_id=rollout.build_id,
+            )
+        )
+        released = True
+    else:
+        rollout.baseline_build_id = current.build_id
+        rollout.status, rollout.percent, rollout.stage_started_at = "running", rollout.stages[0], now
+    await session.flush()
+    await audit.record(
+        session,
+        studio_id=game.studio_id,
+        actor_id=approver_id,
+        action="deploy.approved" if approve else "deploy.rejected",
+        resource_type="rollout",
+        resource_id=rollout.id,
+        data={
+            "game_id": str(game.id),
+            "env": environment.name,
+            "platform": rollout.platform,
+            "version": deploys.telemetry_version(build),
+            "released": released,
+            "reason": reason,
+        },
+    )
+
+
+@router.post("/rollouts/{rollout_id}/approval")
+async def approve_rollout(
+    game_id: UUID,
+    env: str,
+    rollout_id: UUID,
+    body: ApprovalIn,
+    membership: Membership = Depends(studio_member),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Segunda llave de un lanzamiento a producción: la da otra persona con «deploys.approve». La aprobación
+    queda ligada a esa build exacta (el lanzamiento no se puede cambiar: otra build es otra petición)."""
+    if not allowed("deploys.approve", membership.role, limited=membership.game_ids is not None):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Tu rol no permite dar la segunda llave")
+    game, environment = await _scope(session, membership.studio_id, game_id, env)
+    rollout = await _live(session, game, environment, rollout_id)
+    if rollout.status != "awaiting":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Este lanzamiento no espera ninguna aprobación")
+    if rollout.created_by == membership.user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "La doble llave exige que apruebe otra persona")
+    await decide(session, game, environment, rollout, membership.user_id, body.approve, body.reason)
+    return await _rollout(session, rollout)
 
 
 @router.post("/rollouts/{rollout_id}/{action}")

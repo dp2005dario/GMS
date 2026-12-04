@@ -1,0 +1,428 @@
+{
+  "matrix": {
+    "roles": [
+      {
+        "key": "owner",
+        "label": "Propietario",
+        "description": "Todo. Es el único que puede nombrar o quitar a otros propietarios."
+      },
+      {
+        "key": "admin",
+        "label": "Administrador",
+        "description": "Gestiona el estudio, el equipo, los juegos y aprueba los cambios críticos."
+      },
+      {
+        "key": "developer",
+        "label": "Desarrollo",
+        "description": "Sube builds, lanza despliegues, propone cambios en LiveOps y trabaja con assets."
+      },
+      {
+        "key": "qa",
+        "label": "QA",
+        "description": "Clasifica los bugs y comenta en la revisión de assets."
+      },
+      {
+        "key": "artist",
+        "label": "Arte",
+        "description": "Sube modelos 3D al museo y los manda a revisión."
+      },
+      {
+        "key": "viewer",
+        "label": "Lectura",
+        "description": "Lo ve todo y no cambia nada."
+      }
+    ],
+    "permissions": [
+      {
+        "key": "games.view",
+        "group": "Juegos",
+        "label": "Ver sus juegos: builds, despliegues, LiveOps, QA, telemetría y assets",
+        "roles": [
+          "owner",
+          "admin",
+          "developer",
+          "qa",
+          "artist",
+          "viewer"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "games.manage",
+        "group": "Juegos",
+        "label": "Crear, renombrar y archivar juegos",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": false
+      },
+      {
+        "key": "builds.upload",
+        "group": "Builds",
+        "label": "Subir builds",
+        "roles": [
+          "owner",
+          "admin",
+          "developer"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "deploys.operate",
+        "group": "Despliegues",
+        "label": "Lanzar, pausar, reanudar y revertir despliegues graduales",
+        "roles": [
+          "owner",
+          "admin",
+          "developer"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "deploys.promote",
+        "group": "Despliegues",
+        "label": "Saltarse la espera de una etapa del despliegue",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "deploys.approve",
+        "group": "Despliegues",
+        "label": "Dar la segunda llave a un lanzamiento en producción (guardián)",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "liveops.change",
+        "group": "LiveOps",
+        "label": "Proponer cambios de configuración y revertir configuración",
+        "roles": [
+          "owner",
+          "admin",
+          "developer"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "liveops.approve",
+        "group": "LiveOps",
+        "label": "Aprobar o rechazar cambios críticos (segunda llave) y definir parámetros",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "liveops.keys",
+        "group": "LiveOps",
+        "label": "Crear, ver y revocar las claves de los juegos",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "qa.triage",
+        "group": "QA",
+        "label": "Resolver, descartar y reabrir bugs",
+        "roles": [
+          "owner",
+          "admin",
+          "developer",
+          "qa"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "assets.upload",
+        "group": "Assets",
+        "label": "Subir modelos y versiones, editar su ficha y mandarlos a revisión",
+        "roles": [
+          "owner",
+          "admin",
+          "developer",
+          "artist"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "assets.comment",
+        "group": "Assets",
+        "label": "Comentar en la revisión de assets",
+        "roles": [
+          "owner",
+          "admin",
+          "developer",
+          "artist",
+          "qa"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "assets.approve",
+        "group": "Assets",
+        "label": "Aprobar assets o pedir cambios",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": true
+      },
+      {
+        "key": "assets.budgets",
+        "group": "Assets",
+        "label": "Cambiar los presupuestos por plataforma",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": false
+      },
+      {
+        "key": "studio.edit",
+        "group": "Estudio",
+        "label": "Cambiar el nombre y el identificador del estudio",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": false
+      },
+      {
+        "key": "studio.rules",
+        "group": "Estudio",
+        "label": "Cambiar las reglas del guardián de producción",
+        "roles": [
+          "owner"
+        ],
+        "for_passes": false
+      },
+      {
+        "key": "audit.view",
+        "group": "Estudio",
+        "label": "Ver la crónica del estudio (quién hizo qué)",
+        "roles": [
+          "owner",
+          "admin",
+          "developer",
+          "qa",
+          "artist",
+          "viewer"
+        ],
+        "for_passes": false
+      },
+      {
+        "key": "audit.verify",
+        "group": "Estudio",
+        "label": "Verificar la cadena de hashes de la crónica entera",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": false
+      },
+      {
+        "key": "team.view",
+        "group": "Equipo",
+        "label": "Ver quién está en el equipo y con qué rol",
+        "roles": [
+          "owner",
+          "admin",
+          "developer",
+          "qa",
+          "artist",
+          "viewer"
+        ],
+        "for_passes": false
+      },
+      {
+        "key": "team.invite",
+        "group": "Equipo",
+        "label": "Invitar por enlace y crear pases de freelance",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": false
+      },
+      {
+        "key": "team.manage",
+        "group": "Equipo",
+        "label": "Cambiar roles y quitar miembros (a un propietario solo lo toca otro propietario)",
+        "roles": [
+          "owner",
+          "admin"
+        ],
+        "for_passes": false
+      }
+    ],
+    "pass_roles": [
+      "developer",
+      "qa",
+      "artist",
+      "viewer"
+    ],
+    "zones": [
+      {
+        "key": "produccion",
+        "label": "Producción",
+        "description": "Publicar en producción, aprobar lo crítico y llevar el estudio",
+        "permissions": [
+          "deploys.promote",
+          "deploys.approve",
+          "liveops.approve",
+          "liveops.keys",
+          "assets.approve",
+          "assets.budgets",
+          "games.manage",
+          "studio.edit",
+          "studio.rules",
+          "audit.verify",
+          "team.invite",
+          "team.manage"
+        ]
+      },
+      {
+        "key": "liveops",
+        "label": "LiveOps",
+        "description": "Parámetros y eventos en vivo",
+        "permissions": [
+          "liveops.change"
+        ]
+      },
+      {
+        "key": "programacion",
+        "label": "Programación",
+        "description": "Builds y despliegues graduales",
+        "permissions": [
+          "builds.upload",
+          "deploys.operate"
+        ]
+      },
+      {
+        "key": "arte",
+        "label": "Arte",
+        "description": "Museo de assets: subir modelos y revisarlos",
+        "permissions": [
+          "assets.upload",
+          "assets.comment"
+        ]
+      },
+      {
+        "key": "qa",
+        "label": "QA",
+        "description": "Clasificar y reproducir bugs",
+        "permissions": [
+          "qa.triage"
+        ]
+      }
+    ]
+  },
+  "zone_states": {
+    "owner": {
+      "full": {
+        "produccion": "open",
+        "liveops": "open",
+        "programacion": "open",
+        "arte": "open",
+        "qa": "open"
+      },
+      "pass": {
+        "produccion": "open",
+        "liveops": "open",
+        "programacion": "open",
+        "arte": "open",
+        "qa": "open"
+      }
+    },
+    "admin": {
+      "full": {
+        "produccion": "open",
+        "liveops": "open",
+        "programacion": "open",
+        "arte": "open",
+        "qa": "open"
+      },
+      "pass": {
+        "produccion": "open",
+        "liveops": "open",
+        "programacion": "open",
+        "arte": "open",
+        "qa": "open"
+      }
+    },
+    "developer": {
+      "full": {
+        "produccion": "read",
+        "liveops": "open",
+        "programacion": "open",
+        "arte": "open",
+        "qa": "open"
+      },
+      "pass": {
+        "produccion": "read",
+        "liveops": "open",
+        "programacion": "open",
+        "arte": "open",
+        "qa": "open"
+      }
+    },
+    "qa": {
+      "full": {
+        "produccion": "read",
+        "liveops": "read",
+        "programacion": "read",
+        "arte": "open",
+        "qa": "open"
+      },
+      "pass": {
+        "produccion": "read",
+        "liveops": "read",
+        "programacion": "read",
+        "arte": "open",
+        "qa": "open"
+      }
+    },
+    "artist": {
+      "full": {
+        "produccion": "read",
+        "liveops": "read",
+        "programacion": "read",
+        "arte": "open",
+        "qa": "read"
+      },
+      "pass": {
+        "produccion": "read",
+        "liveops": "read",
+        "programacion": "read",
+        "arte": "open",
+        "qa": "read"
+      }
+    },
+    "viewer": {
+      "full": {
+        "produccion": "read",
+        "liveops": "read",
+        "programacion": "read",
+        "arte": "read",
+        "qa": "read"
+      },
+      "pass": {
+        "produccion": "read",
+        "liveops": "read",
+        "programacion": "read",
+        "arte": "read",
+        "qa": "read"
+      }
+    }
+  }
+}

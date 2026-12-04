@@ -10,12 +10,31 @@ import json
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AuditEntry, Studio
+from app.models import AuditEntry, PermissionUse, Studio
+from app.permissions import ACTION_PERMISSION
 
 GENESIS = "0" * 64
+
+
+async def note_use(session: AsyncSession, *, studio_id: UUID, actor_id: UUID | None, action: str, at: datetime) -> None:
+    """Anota que esta persona usó el permiso de la acción (para «Limpieza de permisos»).
+
+    Solo se guarda la fecha del último uso de cada permiso.
+    """
+    permission = ACTION_PERMISSION.get(action)
+    if actor_id is None or permission is None:
+        return
+    stmt = insert(PermissionUse).values(studio_id=studio_id, user_id=actor_id, permission=permission, last_used_at=at)
+    await session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=["studio_id", "user_id", "permission"],
+            set_={"last_used_at": func.greatest(PermissionUse.last_used_at, stmt.excluded.last_used_at)},
+        )
+    )
 
 
 def compute_hash(
@@ -88,6 +107,7 @@ async def record(
     )
     session.add(entry)
     await session.flush()
+    await note_use(session, studio_id=studio_id, actor_id=actor_id, action=action, at=created_at)
     from app import events  # import local: events no depende de audit
 
     await events.emit(

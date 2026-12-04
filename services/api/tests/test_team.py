@@ -301,7 +301,7 @@ def test_the_demo_shows_a_living_team_that_visitors_cannot_break(client):
     asyncio.run(demo.ensure_seeded(force=True))
     headers, studio_id = visitor(client)
     members = {m["name"]: m for m in client.get(f"/v1/studios/{studio_id}/members", headers=headers).json()}
-    assert members["Iván Romero"]["status"] == "active" and members["Iván Romero"]["games"] == ["Cripta Cronos"]
+    assert members["Sara Gil"]["status"] == "active" and members["Sara Gil"]["games"] == ["Cripta Cronos"]
     assert members["Paula Sanz"]["status"] == "expired"
     assert members["Visitante"]["you"] is True
 

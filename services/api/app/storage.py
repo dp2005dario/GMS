@@ -24,6 +24,7 @@ class Storage(Protocol):
     def get_object(self, key: str) -> bytes | None: ...
     def stream_object(self, key: str) -> Iterator[bytes] | None: ...
     def delete_prefix(self, prefix: str) -> int: ...
+    def sizes(self, prefix: str) -> Iterator[tuple[str, int]]: ...
 
 
 class S3Storage:
@@ -100,6 +101,13 @@ class S3Storage:
                 self.internal.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
                 deleted += len(keys)
         return deleted
+
+    def sizes(self, prefix: str) -> Iterator[tuple[str, int]]:
+        """Clave y tamaño de cada objeto bajo el prefijo (para «Almacenamiento» en Equipo)."""
+        paginator = self.internal.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+            for item in page.get("Contents", []):
+                yield item["Key"], item["Size"]
 
     def object_size(self, key: str) -> int | None:
         try:

@@ -58,6 +58,9 @@ class FakeStorage:
     def get_object(self, key: str) -> bytes | None:
         return self.blobs.get(key)
 
+    def sizes(self, prefix: str):
+        return [(k, n) for k, n in self.objects.items() if k.startswith(prefix)]
+
     def stream_object(self, key: str):
         blob = self.blobs.get(key)
         if blob is None:

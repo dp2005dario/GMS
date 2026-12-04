@@ -8,6 +8,7 @@ from fastapi import FastAPI, Response
 from app import demo, events, health, storage, tracing
 from app.config import settings
 from app.routers import (
+    access,
     assets,
     builds,
     demo_router,
@@ -57,6 +58,8 @@ async def lifespan(_: FastAPI):
         tasks.append(asyncio.create_task(demo.run(stop)))
     if settings.rollout_controller:
         tasks.append(asyncio.create_task(rollout_controller(stop)))
+        # Con el controlador: los pases de freelance caducados traspasan sus entregas
+        tasks.append(asyncio.create_task(access.run_pass_expiry(stop)))
     yield
     stop.set()
     await asyncio.gather(*tasks)
@@ -112,6 +115,7 @@ app.include_router(telemetry.router)
 app.include_router(runtime.router)
 app.include_router(assets.router)
 app.include_router(team.router)
+app.include_router(access.router)
 app.include_router(profile.router)
 app.include_router(demo_router.router)
 

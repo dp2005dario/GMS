@@ -1,29 +1,32 @@
 """Equipo: miembros, invitaciones por enlace, pases de freelance y la matriz de permisos.
 
-Invitaciones: no hay un servicio de email gratuito y fiable, así que la invitación es un enlace que quien invita
-manda por donde quiera. El enlace lleva un secreto aleatorio de 256 bits en el fragmento (`#t=…`, que el navegador
+Invitaciones: un enlace que quien invita manda por donde quiera o, si hay SMTP (Mailpit en local), por correo desde
+GMS. El enlace lleva un secreto aleatorio de 256 bits en el fragmento (`#t=…`, que el navegador
 nunca envía al servidor ni a los logs); la base solo guarda su sha256. Es de un solo uso, caduca y se puede revocar.
 """
 
 import hashlib
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import audit, avatars
+from app import audit, avatars, mailer, people
 from app.auth import active, current_user, require, studio_member
+from app.config import settings
 from app.db import get_session, set_context
 from app.demo import DEMO_SLUG, VISITOR_SUB
-from app.models import ROLES, Game, Invitation, Membership, Studio, User
+from app.models import ROLES, Asset, Game, Invitation, Membership, Studio, User
 from app.permissions import PASS_ROLES, ROLE_INFO, matrix
 from app.schemas import StudioOut, studio_out
 
 router = APIRouter(tags=["Equipo"])
+log = logging.getLogger("gms.team")
 TOKEN_PREFIX = "gmsinv_"
 
 
@@ -40,6 +43,12 @@ class MemberOut(BaseModel):
     game_ids: list[UUID] | None
     games: list[str] | None
     note: str | None
+    title: str | None = None
+    task: str | None = None
+    # Disponibilidad que la persona decidió compartir (null: no la comparte)
+    presence: str | None = None
+    # Assets de los que es responsable (sus entregas)
+    deliveries: int = 0
     invited_by: str | None
     joined_at: datetime
     status: str  # active | expired
@@ -53,6 +62,8 @@ class MemberUpdate(BaseModel):
     )
     expires_at: datetime | None = Field(default=None, description="Fin del acceso; null = sin fecha")
     note: str | None = Field(default=None, max_length=120)
+    title: str | None = Field(default=None, max_length=60, description="Puesto («Productor»)")
+    task: str | None = Field(default=None, max_length=160, description="Encargo de un pase de freelance")
 
     @field_validator("role")
     @classmethod
@@ -68,6 +79,19 @@ class InvitationCreate(BaseModel):
     access_until: datetime | None = Field(default=None, description="Pase de freelance: acceso hasta esta fecha")
     expires_in_hours: int = Field(default=168, ge=1, le=720, description="Validez del enlace (por defecto, 7 días)")
     note: str | None = Field(default=None, max_length=120, description="Para quién es («Laura, animación»)")
+    task: str | None = Field(default=None, max_length=160, description="Encargo («Animaciones del jefe final»)")
+    email: str | None = Field(default=None, max_length=254, description="Si se da, GMS manda el enlace por correo")
+
+    @field_validator("email")
+    @classmethod
+    def looks_like_email(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip()
+        local, _, domain = value.partition("@")
+        if not local or "." not in domain or " " in value or len(value) > 254:
+            raise ValueError("Ese email no parece válido")
+        return value
 
     @field_validator("role")
     @classmethod
@@ -85,6 +109,9 @@ class InvitationOut(BaseModel):
     access_until: datetime | None
     expires_at: datetime
     note: str | None
+    task: str | None = None
+    sent_to: str | None = None
+    sent_at: datetime | None = None
     created_by: str | None
     created_at: datetime
     accepted_by: str | None
@@ -96,6 +123,8 @@ class InvitationOut(BaseModel):
 class InvitationCreated(InvitationOut):
     token: str
     path: str = Field(description="Ruta de la web para aceptarla; el secreto va en el fragmento")
+    # sent · failed (se creó igual: comparte el enlace) · disabled (sin SMTP) · demo (la demo no manda correos) · none
+    email_status: str = "none"
 
 
 class TokenIn(BaseModel):
@@ -111,6 +140,7 @@ class InvitationPreview(BaseModel):
     expires_at: datetime
     invited_by: str | None
     note: str | None
+    task: str | None = None
     status: str
     demo: bool
 
@@ -198,6 +228,9 @@ async def _invitation_out(session: AsyncSession, inv: Invitation, names: dict[UU
         "access_until": inv.access_until,
         "expires_at": inv.expires_at,
         "note": inv.note,
+        "task": inv.task,
+        "sent_to": inv.sent_to,
+        "sent_at": inv.sent_at,
         "created_by": users.get(inv.created_by),
         "created_at": inv.created_at,
         "accepted_by": users.get(inv.accepted_by),
@@ -235,6 +268,8 @@ async def list_members(
     ).all()
     inviters = {u.id: u.display_name for _, u in rows}
     order = {r: i for i, r in enumerate(ROLES)}
+    now = datetime.now(UTC)
+    deliveries = await _deliveries(session, membership.studio_id)
     out = [
         {
             "user_id": user.id,
@@ -246,6 +281,10 @@ async def list_members(
             "game_ids": m.game_ids,
             "games": [names.get(g, "¿juego borrado?") for g in m.game_ids] if m.game_ids else None,
             "note": m.note,
+            "title": m.title,
+            "task": m.task,
+            "presence": people.presence_of(user.presence, user.presence_until, now),
+            "deliveries": deliveries.get(user.id, 0),
             "invited_by": inviters.get(m.invited_by) if m.invited_by else None,
             "joined_at": m.created_at,
             "status": "active" if active(m) else "expired",
@@ -254,6 +293,13 @@ async def list_members(
         for m, user in rows
     ]
     return sorted(out, key=lambda m: (m["status"] != "active", order[m["role"]], m["name"].lower()))
+
+
+async def _deliveries(session: AsyncSession, studio_id: UUID) -> dict[UUID, int]:
+    rows = await session.execute(
+        select(Asset.owner_id, func.count()).where(Asset.studio_id == studio_id).group_by(Asset.owner_id)
+    )
+    return {uid: n for uid, n in rows if uid is not None}
 
 
 async def _target(session: AsyncSession, studio_id: UUID, user_id: UUID) -> tuple[Membership, User]:
@@ -302,9 +348,10 @@ async def update_member(
         if old != new:
             changes[name] = {"from": _plain(old), "to": _plain(new)}
             setattr(target, name, new)
-    if "note" in fields and body.note != target.note:
-        target.note = body.note
-        changes["note"] = {"from": None, "to": body.note}
+    for name in ("note", "title", "task"):
+        if name in fields and getattr(body, name) != getattr(target, name):
+            changes[name] = {"from": getattr(target, name), "to": getattr(body, name)}
+            setattr(target, name, getattr(body, name))
     if changes:
         await session.flush()
         await audit.record(
@@ -326,6 +373,10 @@ async def update_member(
         "game_ids": target.game_ids,
         "games": [names.get(g, "¿juego borrado?") for g in target.game_ids] if target.game_ids else None,
         "note": target.note,
+        "title": target.title,
+        "task": target.task,
+        "presence": people.presence_of(user.presence, user.presence_until, datetime.now(UTC)),
+        "deliveries": (await _deliveries(session, studio_id)).get(user.id, 0),
         "invited_by": None,
         "joined_at": target.created_at,
         "status": "active" if active(target) else "expired",
@@ -421,11 +472,16 @@ async def create_invitation(
         expires_at=now + timedelta(hours=body.expires_in_hours),
         token_hash=token_hash(token),
         note=body.note,
+        task=body.task,
         created_by=membership.user_id,
         created_at=now,
     )
     session.add(inv)
     await session.flush()
+    path = f"/invitacion#t={token}"
+    email_status = "none"
+    if body.email:
+        email_status = await _send_invitation(session, inv, body.email, path, membership)
     await audit.record(
         session,
         studio_id=studio_id,
@@ -440,10 +496,43 @@ async def create_invitation(
             "access_until": inv.access_until.isoformat() if inv.access_until else None,
             "expires_at": inv.expires_at.isoformat(),
             "note": inv.note,
+            "task": inv.task,
+            # A quién se mandó no va a la crónica (es un dato personal de alguien que aún no es del equipo)
+            "emailed": email_status == "sent",
         },
     )
     out = await _invitation_out(session, inv, await _game_names(session, studio_id))
-    return {**out, "token": token, "path": f"/invitacion#t={token}"}
+    return {**out, "token": token, "path": path, "email_status": email_status}
+
+
+async def _send_invitation(session: AsyncSession, inv: Invitation, email: str, path: str, membership) -> str:
+    """Manda el enlace por correo. Si falla, la invitación sigue creada: se comparte el enlace a mano."""
+    if await _is_demo(session, inv.studio_id):
+        return "demo"  # la demo es pública: no se deja mandar correos a cualquiera
+    if not mailer.enabled():
+        return "disabled"
+    studio = await session.get(Studio, inv.studio_id)
+    inviter = await session.scalar(select(User.display_name).where(User.id == membership.user_id))
+    until = None
+    if inv.access_until:
+        until = "hasta el " + inv.access_until.strftime("%d/%m/%Y")
+    msg = mailer.invitation_message(
+        to=email,
+        studio=studio.name,
+        inviter=inviter or "Alguien",
+        role_label=ROLE_INFO[inv.role][0],
+        url=settings.public_url.rstrip("/") + path,
+        task=inv.task,
+        until=until,
+    )
+    try:
+        await mailer.send(msg)
+    except Exception:  # noqa: BLE001 - el SMTP caído no impide invitar
+        log.warning("No se pudo mandar la invitación por correo", exc_info=True)
+        return "failed"
+    inv.sent_to, inv.sent_at = email, datetime.now(UTC)
+    await session.flush()
+    return "sent"
 
 
 @router.delete("/v1/studios/{studio_id}/invitations/{invitation_id}", response_model=InvitationOut)
@@ -510,6 +599,7 @@ async def preview_invitation(body: TokenIn, session: AsyncSession = Depends(get_
         "expires_at": inv.expires_at,
         "invited_by": inviter,
         "note": inv.note,
+        "task": inv.task,
         "status": invitation_status(inv),
         "demo": studio.slug == DEMO_SLUG,
     }
@@ -546,7 +636,7 @@ async def accept_invitation(
         session.add(existing)
     # Un pase caducado se renueva con lo que diga la invitación nueva
     existing.role, existing.game_ids, existing.expires_at = inv.role, inv.game_ids, inv.access_until
-    existing.invited_by, existing.note = inv.created_by, inv.note
+    existing.invited_by, existing.note, existing.task = inv.created_by, inv.note, inv.task
     inv.accepted_at, inv.accepted_by = datetime.now(UTC), user.id
     await session.flush()
     await audit.record(

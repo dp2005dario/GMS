@@ -329,11 +329,11 @@ function Studio() {
   return (
     <div className={`shell ${isDemo() ? "demo" : ""}`}>
       {isDemo() && (
-        <div className="demo-ribbon">
+        <aside className="demo-ribbon" aria-label="Modo demo">
           Estás en la <b>demo</b> de GMS: cambia lo que quieras, todo se restablece cada noche. Si propones un cambio que
-          necesita doble llave, Lucía (productora) lo aprobará en unos segundos.
+          necesita doble llave, otra persona del equipo lo aprobará en unos segundos.
           <button onClick={() => (leaveDemo(), login(true))}>Crear mi estudio</button>
-        </div>
+        </aside>
       )}
       <Topbar
         me={me}

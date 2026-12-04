@@ -40,6 +40,7 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 6.0 · Marco común: `Topbar` (campana de avisos, ajustes, `Avatar` con color de persona), `ScreenHeader` (título de cada pantalla y cambio de pantalla; sin pestañas), barra de comandos con grupos y teclas, atajo «G + letra», datos puros en `shell.ts` | ✅ |
 | 6.1 · Personas: fotos de perfil (`app/avatars.py`: claim `picture`, subida, 256 px WebP en `avatars/`, URL con clave aleatoria), `Avatar` con foto en barra, equipo, crónica y museo, «Mi perfil» y «Borrar mi cuenta» (`app/accounts.py` + `delete_account` de Keycloak), equipo de la demo ampliado (migración 0012) | ✅ |
 | 6.2 · Acceso: tema de Keycloak GMS en español (`infra/keycloak/themes/gms`, login + correo, ADR 0014), Google/GitHub/Microsoft/Discord/GitLab activados por `GMS_IDP_*` + `sync.sh`, foto por proveedor, cuentas vinculadas en «Mi perfil», recuperar contraseña y confirmar email con Mailpit. Falta que Darío pruebe cada proveedor (`docs/operaciones/proveedores-de-acceso.md`) | 🟡 |
+| 6.4 · Pantalla 9 · A (Personas y Accesos): motor de escenas 3D (`scene/engine.ts`) y Vista 2D, edificio con una planta por zona de la matriz (`ZONES`), simulador, guardián de producción (despliegues a prod con doble llave, estado `awaiting`), pase de freelance, kit de bienvenida, limpieza de permisos (`permission_uses`), presencia voluntaria, salida segura (`assets.owner_id`), invitar por email, almacenamiento y conexiones reales (ADR 0015) | ✅ |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
 ## Arquitectura
@@ -134,6 +135,14 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - FastAPI 0.16x trae telemetría OpenTelemetry nativa, activa por defecto: duplica nuestros tramos y con
   OpenTelemetry 1.46 falla en cada petición (`get_logger() takes 1 positional argument`). Va apagada en `main.py`
   (`telemetry={…: False}`); las trazas las pone `opentelemetry-instrumentation-fastapi`.
+- Una tabla nueva con `studio_id` va también en `TABLES` de `app/studio_data.py` (si no, borrar el estudio choca con
+  su clave foránea).
+- Zonas del edificio y permisos: la web no repite la lógica. `apps/web/src/fixtures/permissions.json` lo genera la API
+  (`GMS_WRITE_FIXTURE=1 pytest tests/test_access.py -k fixture`); pytest falla si no está al día y vitest comprueba
+  que la web calcula lo mismo y conoce las mismas claves (`PERMISSIONS` en `permissions.ts`).
+- Cualquier app FastAPI nueva (también la del worker de IA) lleva la telemetría nativa apagada: con ella cada ruta da 500.
+- Three.js en Chromium sin GPU (Playwright en Docker) dibuja a segundos por fotograma: el motor deja de girar solo y
+  las capturas salen; para comprobar el diseño sin esperas, `reducedMotion: "reduce"`.
 - Borrar un estudio entero: `app/studio_data.py` (con la sesión del propietario; lo usan la demo y «Borrar mi cuenta»).
 
 - El violeta de marca (#8b7bff) con texto blanco da 3,3:1 (no llega a AA): en la portada los botones principales usan

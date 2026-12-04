@@ -36,6 +36,9 @@ class User(Base):
     avatar_source: Mapped[str | None] = mapped_column(String(10))
     picture_url: Mapped[str | None] = mapped_column(Text)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Disponibilidad que la persona decide compartir (migración 0013); caduca sola
+    presence: Mapped[str | None] = mapped_column(String(10))
+    presence_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -50,6 +53,11 @@ class Membership(Base):
     game_ids: Mapped[list[UUID] | None] = mapped_column(ARRAY(PgUUID(as_uuid=True)))
     invited_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     note: Mapped[str | None] = mapped_column(String(120))
+    # Puesto («Productor»), encargo de un pase, pasos del kit de bienvenida y última revisión de sus accesos
+    title: Mapped[str | None] = mapped_column(String(60))
+    task: Mapped[str | None] = mapped_column(String(160))
+    onboarding: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -70,6 +78,9 @@ class Invitation(Base):
     accepted_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    task: Mapped[str | None] = mapped_column(String(160))
+    sent_to: Mapped[str | None] = mapped_column(String(254))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -251,6 +262,9 @@ class Rollout(Base):
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Guardián de producción: la segunda llave (status «awaiting» hasta que llega)
+    approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RolloutCheck(Base):
@@ -293,6 +307,8 @@ class Asset(Base):
     current_version: Mapped[int] = mapped_column(default=0)
     platform_status: Mapped[dict] = mapped_column(JSONB, default=dict)
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Responsable (cambia en una salida segura o al caducar un pase); la autoría es created_by y no cambia
+    owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -369,5 +385,26 @@ class AssetBudget(Base):
     max_texture_size: Mapped[int]
     max_bones: Mapped[int]
     max_file_bytes: Mapped[int] = mapped_column(BigInteger)
+    updated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PermissionUse(Base):
+    """Última vez que alguien usó un permiso (se anota al escribir la crónica). Para la limpieza de permisos."""
+
+    __tablename__ = "permission_uses"
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    permission: Mapped[str] = mapped_column(String(40), primary_key=True)
+    last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GuardRule(Base):
+    """Cuántas llaves pide una acción crítica del estudio (guardián de producción)."""
+
+    __tablename__ = "guard_rules"
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"), primary_key=True)
+    action: Mapped[str] = mapped_column(String(40), primary_key=True)
+    approvals: Mapped[int]
     updated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
