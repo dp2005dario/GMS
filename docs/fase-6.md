@@ -630,13 +630,17 @@ Pequeños bloques, cada uno con **una pantalla, o un estado A/B de una pantalla,
 va de lo que ya tiene backend a lo que más backend nuevo necesita. El **Mapa del estudio** va al final, porque reúne
 todo lo demás (incidentes, correlación, fantasmas, colaboración, IA).
 
+**Cambio de orden (4 dic 2026, Darío):** la **portada (6.3) pasa a ser el último bloque, justo antes del cierre**.
+Conserva su número para no reescribir referencias ni commits, pero va después del 6.23. Así enseña las pantallas ya
+terminadas (capturas reales, no las provisionales) y el «Sobre mí» puede esperar a los datos de Darío sin frenar nada.
+Orden real: 6.0 → 6.1 → 6.2 → 6.4 → 6.5 → … → 6.23 → **6.3** → 6.24.
+
 | Bloque | Qué queda terminado | Cómo se comprueba |
 | --- | --- | --- |
 | **6.0** ✅ · Cimientos visuales y marco | Tokens, Inter, componentes base, barra superior (con campana de avisos) y menú lateral como en las imágenes, cabecera de pantalla con cambio de pantalla, barra de comandos con grupos y atajos. Las pantallas provisionales ya viven dentro del marco nuevo | El marco al lado de las 9 imágenes de la app; axe; la portada sigue sin cargar el panel |
 | **6.1** ✅ · Personas (A1 + A3) | Avatares de la demo, fotos de perfil (claim, copia, subida, iniciales con color de persona) y «Borrar mi cuenta» | Iniciar sesión → tu foto en la barra; subir otra; la demo con sus caras; borrar la cuenta borra la foto |
 | **6.2** 🟡 · Acceso (A2 + tema de Keycloak) | Tema GMS en español y proveedores sociales (Discord con su ADR) | Capturas de cada página, axe, inicio de sesión de punta a punta; tú pruebas cada proveedor con tus apps OAuth |
-| **6.3** · Pantalla 10 · Portada | Hero A, Producto B, Cómo funciona C, Arquitectura interactiva, Sobre mí, pie, parallax e insignias reales | Capturas frente a las 3 imágenes; Lighthouse; la portada no carga ni el panel ni Three.js |
-| **6.4** · Pantalla 9 · A (Personas y Accesos) | Motor de escenas 3D y Vista 2D, edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
+| **6.4** ✅ · Pantalla 9 · A (Personas y Accesos) | Motor de escenas 3D y Vista 2D, edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
 | **6.5** · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro) | Simulacro, crónica verificada, recibos, desviaciones, almacenamiento con cuotas y limpieza, y salud de las conexiones | Captura frente a `09-b`; romper un hash a propósito en la base de pruebas → «manipulada» |
 | **6.6** · Pantalla 7 · A (Museo y revisión) | Museo 3D, tipos de asset, comparación medida, regla, iluminación, cadena de entrega, dependencias y prioridad, origen y recorrido | Captura frente a `07-a`; pedir «+20 %» y subir la v3 → «✓ cambio cumplido» |
 | **6.7** · Pantalla 7 · B (Optimización) | Vista partida, matriz, generar versión optimizada con opciones, mapa de densidad, conjuntos, rayos X y WebXR | Captura frente a `07-b`; generar la variante de Switch y ver el ahorro real |
@@ -656,6 +660,7 @@ todo lo demás (incidentes, correlación, fantasmas, colaboración, IA).
 | **6.21** · Pantalla 1 · A (Mapa del estudio) | Terreno, grietas, caminos, foco, rastreo de la causa, fantasma, fijados, colaboración, cubo y minimapa, línea de 24 h, alerta, leyenda, capas, radio de impacto, Modo TV, Vista 2D, cintas de abandono y sonido | Captura frente a `01-a`; un incidente de la demo traza su causa hasta el commit y el cambio de config |
 | **6.22** · Pantalla 1 · B (Barra de comandos) | Ctrl+K con IA en toda la app: línea de la noche, miniatura en vivo, confianza, fuentes, acciones con atajos y «¿podemos publicar hoy?» | Captura frente a `01-b`; «¿qué ha pasado esta noche en Switch?» responde con datos reales de la demo |
 | **6.23** · Arena niveles 2 y 3 | Build web del estudio dentro del holograma, y retransmisión WebRTC desde tu PC (la versión de PC del minijuego) | Una build web subida juega en LiveOps; una retransmisión desde tu PC se ve en otro navegador |
+| **6.3** · Pantalla 10 · Portada (se hace la penúltima) | Hero A, Producto B (con capturas de las pantallas ya terminadas), Cómo funciona C, Arquitectura interactiva, Sobre mí, pie, parallax e insignias reales | Capturas frente a las 3 imágenes; Lighthouse; la portada no carga ni el panel ni Three.js |
 | **6.24** · Cierre | Modo reclutador «Tengo 2 minutos», Steam como proveedor (extra), repaso de las 10 pantallas frente a las imágenes, rendimiento y accesibilidad de todo, `CLAUDE.md`, fase 6 cerrada | Recorrido completo de la demo y capturas de las 10 pantallas, una al lado de otra con las imágenes |
 
 ---
@@ -672,7 +677,7 @@ Respuestas de Darío a las preguntas del plan:
 4. **Secretos del estudio:** cifrados con **age** en PostgreSQL (sin OpenBao ni Infisical).
 5. **Avatares y elenco:** prompts en `docs/fase-6-prompts.md`; Darío genera las imágenes y yo las recorto y
    optimizo.
-6. **Sobre mí:** Darío pasa sus datos antes del bloque 6.3.
+6. **Sobre mí:** Darío pasa sus datos antes del bloque 6.3 (que ahora va el penúltimo, antes del cierre).
 7. **«Assets del juego»** (no «Activos del juego»).
 
 Ajuste de orden: el **motor de escenas 3D** y la **Vista 2D** nacen en el bloque 6.4 (el edificio, la primera
