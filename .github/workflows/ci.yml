@@ -57,6 +57,40 @@ jobs:
       - name: Imagen de Docker
         run: docker build -t gms-ingest .
 
+  backup:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: services/backup
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: services/backup/go.mod
+      - name: Herramientas de PostgreSQL 17 (pg_dump no vuelca un servidor más nuevo que él)
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Formato
+        run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - name: Tests (incluida la copia, comprobación y restauración con PostgreSQL real)
+        run: go test -race ./...
+        env:
+          GMS_TEST_PG_ADMIN: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      - name: Imagen de Docker
+        run: docker build -t gms-backup .
+
   cli:
     runs-on: ubuntu-latest
     defaults:

@@ -60,13 +60,17 @@ flowchart LR
         REDIS[(Redis Streams)]
         S3[(Almacenamiento S3)]
         KC[Keycloak]
+        BACKUP[Copias · Go<br/>pg_dump + age]
     end
+    AZ[(Azure Blob<br/>réplica opcional)]
     GAME[Juego + SDK] --> EDGE
     WEB --> EDGE
     EDGE -- Cloudflare Tunnel --> CADDY
     CADDY --> API & INGEST & KC
     API --> PG & REDIS & S3
     INGEST --> REDIS
+    BACKUP --> PG & S3
+    BACKUP -. réplica cifrada .-> AZ
     REDIS --> WORKERS
     CLI[CLI gms · Go] --> API
 ```
@@ -74,6 +78,7 @@ flowchart LR
 - **Multi-estudio real:** cada estudio está aislado a nivel de base de datos con Row Level Security.
 - **Orientado a eventos:** cada acción se guarda junto a su evento en la misma transacción (*outbox*); un publicador los lleva a Redis Streams y la web los recibe al instante por Server-Sent Events.
 - **Resiliente:** si el servidor cae, los juegos siguen funcionando con la última configuración cacheada en el borde.
+- **Copias que se restauran:** cada noche se copian las bases cifradas con age, y cada copia se restaura en una base temporal y se compara con el original antes de darla por buena.
 - **Coste cero:** todo corre en hardware propio y en capas gratuitas sin posibilidad de cobro.
 
 Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
@@ -86,7 +91,7 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | 1 · Núcleo: estudios, juegos, builds, crónica, CLI, web, eventos en tiempo real | ✅ Hecha |
 | 2 · Demo viva: carreras y mazmorra 3D, SDK, LiveOps con doble llave, modo demo sin registro | ✅ Hecha |
 | 3 · QA y telemetría: bugs con repetición exacta y nota de voz (Whisper), `gms reproduce`, matemáticas deterministas, telemetría en Go y prueba de carga | ✅ Hecha |
-| 4 · Despliegues graduales con reversión automática ✅ · trazas (OpenTelemetry + Jaeger) y copias de seguridad | 🟡 En curso |
+| 4 · Despliegues graduales con reversión automática ✅ · copias de seguridad cifradas y comprobadas ✅ · trazas (OpenTelemetry + Jaeger) | 🟡 En curso |
 | 5 · Assets, equipo y portada | ⚪ Pendiente |
 | 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
 
@@ -102,6 +107,7 @@ Requisitos: [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 git clone https://github.com/dp2005dario/GMS.git
 cd gms/infra
 cp .env.example .env      # cambia las contraseñas
+docker compose run --rm --no-deps backup keygen   # claves de las copias: pégalas en .env
 docker compose up -d --build
 ```
 
@@ -160,17 +166,29 @@ gms.onChange((values) => aplicar(values));
 await gms.start();
 ```
 
+### Copias de seguridad
+
+El servicio **gms-backup (Go)** copia cada noche las bases `gms` y `keycloak` con `pg_dump`. Las cifra con [age](https://age-encryption.org), las guarda en RustFS y, si se configura, también en Azure. Antes de darla por buena, **restaura cada copia** en una base temporal y comprueba que cada tabla tiene las mismas filas y que cada crónica termina en el mismo hash. Retención: 7 días, 4 semanas y 6 meses.
+
+```bash
+docker compose exec backup gms-backup list
+docker compose exec backup gms-backup verify --base gms
+```
+
+Manual de recuperación de desastre (probado en un servidor vacío): [`docs/operaciones/copias-de-seguridad.md`](docs/operaciones/copias-de-seguridad.md).
+
 ## Estructura
 
 ```
 apps/        web y portada (TypeScript)
 edge/        Cloudflare Workers
-services/    api (Python) · ingest (Go, telemetría) · workers
+services/    api (Python) · ingest (Go, telemetría) · backup (Go, copias) · workers
 load/        pruebas de carga (k6)
 cli/         CLI gms (Go)
 sdk/         SDK para los juegos
 infra/       docker-compose, Caddy, PostgreSQL
 docs/adr/    decisiones de arquitectura
+docs/operaciones/  manuales (recuperación de desastre)
 ```
 
 ## Probar la API

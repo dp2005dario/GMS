@@ -76,6 +76,8 @@ services:
       # Rol limitado con Row Level Security: el que usa la API
       APP_DATABASE_URL: postgresql://gms_app:${APP_DB_PASSWORD}@postgres:5432/gms
       GMS_APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      # Rol de solo lectura para las copias de seguridad (lo crea la migración 0008)
+      GMS_BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD}
       # Inicio de sesión con Keycloak
       OIDC_ISSUER: http://localhost:8090/auth/realms/gms
       OIDC_JWKS_URL: http://keycloak:8080/auth/realms/gms/protocol/openid-connect/certs
@@ -128,6 +130,44 @@ services:
       api:
         condition: service_started
 
+  # Copias de seguridad: pg_dump cifrado con age → RustFS (y Azure, si se configura) cada noche a las 03:30.
+  # Cada copia se restaura en una base temporal y se comprueba que cuadra con el original.
+  # Órdenes a mano: docker compose exec backup gms-backup list | run | verify | restore …
+  backup:
+    build: ../services/backup
+    restart: unless-stopped
+    environment:
+      BACKUP_DATABASE_URL: postgresql://gms_backup:${BACKUP_DB_PASSWORD}@postgres:5432/postgres?sslmode=disable
+      BACKUP_DATABASES: gms,keycloak
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT}
+      BACKUP_AGE_IDENTITY: ${BACKUP_AGE_IDENTITY:-}
+      BACKUP_S3_URL: http://storage:9000
+      BACKUP_S3_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      BACKUP_S3_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      BACKUP_S3_BUCKET: gms-copias
+      BACKUP_AT: "03:30"
+      BACKUP_TZ: Europe/Madrid
+      BACKUP_KEEP_DAILY: "7"
+      BACKUP_KEEP_WEEKLY: "4"
+      BACKUP_KEEP_MONTHLY: "6"
+      BACKUP_AZURE_SAS_URL: ${BACKUP_AZURE_SAS_URL:-}
+      # Solo para «restore»: contraseñas que se fijan a los roles recreados en un servidor nuevo
+      GMS_APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      GMS_BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD}
+    volumes:
+      - backupstate:/estado
+    healthcheck:
+      test: ["CMD", "gms-backup", "health"]
+      interval: 5m
+      start_period: 10m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage:
+        condition: service_started
+      api:
+        condition: service_started # la API aplica la migración que crea el rol gms_backup
+
   web:
     build:
       context: ..
@@ -168,6 +208,7 @@ services:
       - caddy
 
 volumes:
+  backupstate:
   whispermodels:
   pgdata:
   redisdata:
