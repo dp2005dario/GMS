@@ -165,6 +165,9 @@ ACTION_PERMISSION: dict[str, str] = {
     "member.updated": "team.manage",
     "member.removed": "team.manage",
     "member.offboarded": "team.manage",
+    "access.agreed": "studio.rules",
+    "retention.changed": "studio.edit",
+    "storage.cleaned": "studio.edit",
 }
 
 

@@ -30,7 +30,8 @@ export type Build = {
   version: string | null;
   commit_sha: string | null;
   branch: string | null;
-  status: "pending_upload" | "uploaded" | "failed";
+  /** purged: liberada por una regla de conservación (el archivo ya no está; sigue en el historial) */
+  status: "pending_upload" | "uploaded" | "failed" | "purged";
   size_bytes: number;
   created_at: string;
   uploaded_at: string | null;
@@ -116,7 +117,8 @@ export type RolloutCheck = {
 export type Rollout = {
   id: string;
   platform: Platform;
-  status: "running" | "paused" | "completed" | "rolled_back" | "cancelled";
+  /** awaiting: lanzamiento a prod esperando la segunda llave (guardián de producción) */
+  status: "awaiting" | "running" | "paused" | "completed" | "rolled_back" | "cancelled";
   stages: number[];
   stage: number;
   percent: number;
@@ -129,6 +131,8 @@ export type Rollout = {
   build: DeployBuild;
   baseline: DeployBuild | null;
   checks?: RolloutCheck[];
+  created_by?: string | null;
+  approved_by?: string | null;
 };
 export type DeployOverview = {
   env: string;

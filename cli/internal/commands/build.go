@@ -169,6 +169,9 @@ func statusLabel(status string) string {
 		return "subida"
 	case "failed":
 		return "fallida"
+	case "purged":
+		// Liberada por una regla de conservación: el archivo ya no está
+		return "liberada"
 	default:
 		return "pendiente"
 	}

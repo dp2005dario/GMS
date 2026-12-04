@@ -147,6 +147,8 @@ class Build(Base):
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Liberada por una regla de conservación: el archivo ya no está, la build sigue en el historial
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ApiKey(Base):
@@ -406,5 +408,25 @@ class GuardRule(Base):
     studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"), primary_key=True)
     action: Mapped[str] = mapped_column(String(40), primary_key=True)
     approvals: Mapped[int]
+    updated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AccessAgreement(Base):
+    """La foto de los accesos que el estudio dio por buenos: lo que cambie después es una desviación."""
+
+    __tablename__ = "access_agreements"
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"), primary_key=True)
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    agreed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    agreed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RetentionRule(Base):
+    """Cuántas builds se conservan de cada juego y plataforma (las más antiguas se liberan)."""
+
+    __tablename__ = "retention_rules"
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"), primary_key=True)
+    keep_builds: Mapped[int]
     updated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

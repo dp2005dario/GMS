@@ -15,6 +15,7 @@ from app.routers import (
     deploys,
     games,
     liveops,
+    oversight,
     profile,
     qa,
     runtime,
@@ -116,6 +117,7 @@ app.include_router(runtime.router)
 app.include_router(assets.router)
 app.include_router(team.router)
 app.include_router(access.router)
+app.include_router(oversight.router)
 app.include_router(profile.router)
 app.include_router(demo_router.router)
 

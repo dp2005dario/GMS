@@ -396,6 +396,13 @@ async def run_pass_expiry(stop: asyncio.Event, every_s: float = 600) -> None:
                 n = await expire_passes(session)
             if n:
                 log.info("Pases caducados: %d con entregas traspasadas", n)
+            # Reglas de conservación de builds (pantalla 9 · B)
+            from app.routers.oversight import apply_retention
+
+            async with _system_sessionmaker()() as session, session.begin():
+                freed = await apply_retention(session)
+            if freed:
+                log.info("Builds liberadas por las reglas de conservación: %d", freed)
         except Exception:  # noqa: BLE001 - se reintenta en la siguiente vuelta
             log.exception("Fallo al tratar los pases caducados")
         try:

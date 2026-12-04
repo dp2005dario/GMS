@@ -316,6 +316,9 @@ async def decide(
             "env": environment.name,
             "platform": rollout.platform,
             "version": deploys.telemetry_version(build),
+            # El recibo: la huella exacta de lo que se aprobó
+            "build_id": str(build.id),
+            "sha256": build.sha256,
             "released": released,
             "reason": reason,
         },

@@ -41,6 +41,7 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 6.1 · Personas: fotos de perfil (`app/avatars.py`: claim `picture`, subida, 256 px WebP en `avatars/`, URL con clave aleatoria), `Avatar` con foto en barra, equipo, crónica y museo, «Mi perfil» y «Borrar mi cuenta» (`app/accounts.py` + `delete_account` de Keycloak), equipo de la demo ampliado (migración 0012) | ✅ |
 | 6.2 · Acceso: tema de Keycloak GMS en español (`infra/keycloak/themes/gms`, login + correo, ADR 0014), Google/GitHub/Microsoft/Discord/GitLab activados por `GMS_IDP_*` + `sync.sh`, foto por proveedor, cuentas vinculadas en «Mi perfil», recuperar contraseña y confirmar email con Mailpit. Falta que Darío pruebe cada proveedor (`docs/operaciones/proveedores-de-acceso.md`) | 🟡 |
 | 6.4 · Pantalla 9 · A (Personas y Accesos): motor de escenas 3D (`scene/engine.ts`) y Vista 2D, edificio con una planta por zona de la matriz (`ZONES`), simulador, guardián de producción (despliegues a prod con doble llave, estado `awaiting`), pase de freelance, kit de bienvenida, limpieza de permisos (`permission_uses`), presencia voluntaria, salida segura (`assets.owner_id`), invitar por email, almacenamiento y conexiones reales (ADR 0015) | ✅ |
+| 6.5 · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro): simulacro de cuenta comprometida (`app/oversight.py`, solo lee), recibos de aprobación atados al sha256, desviaciones frente a los accesos acordados (`access_agreements`), conservación de builds (`retention_rules`, estado `purged`), sello de la crónica (ADR 0016) | ✅ |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
 ## Arquitectura
@@ -144,6 +145,10 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - Three.js en Chromium sin GPU (Playwright en Docker) dibuja a segundos por fotograma: el motor deja de girar solo y
   las capturas salen; para comprobar el diseño sin esperas, `reducedMotion: "reduce"`.
 - Borrar un estudio entero: `app/studio_data.py` (con la sesión del propietario; lo usan la demo y «Borrar mi cuenta»).
+- En la barra de pestañas de la pantalla 9 solo van los `role="tab"` dentro del `tablist`: un botón más (el del
+  simulacro) va fuera, o axe da `aria-required-children`. Las columnas que hacen scroll llevan `tabIndex={0}`.
+- `.shell-team-tabs button.active` gana a una clase suelta: los botones especiales de esa barra se escriben con
+  `.shell-team-tabs .clase` para ganar en especificidad.
 
 - El violeta de marca (#8b7bff) con texto blanco da 3,3:1 (no llega a AA): en la portada los botones principales usan
   #6a58f0 (4,9:1). Comprobar con axe (`@axe-core/playwright`, requiere `browser.newContext()`).

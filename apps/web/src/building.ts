@@ -5,6 +5,8 @@
 import type { Matrix, Member, Role } from "./team";
 
 export type ZoneState = "open" | "read" | "closed";
+/** En el edificio, además: alcanzable en el simulacro de cuenta comprometida (coral) */
+export type FloorState = ZoneState | "reachable";
 export type Zone = Matrix["zones"][number];
 
 /** ¿Tiene este rol el permiso? Un pase (limitado a algunos juegos) solo tiene lo marcado como «pase». */

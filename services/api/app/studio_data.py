@@ -36,6 +36,8 @@ TABLES = (
     "invitations",
     "permission_uses",
     "guard_rules",
+    "access_agreements",
+    "retention_rules",
     "memberships",
 )
 

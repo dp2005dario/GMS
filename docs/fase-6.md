@@ -641,7 +641,7 @@ Orden real: 6.0 → 6.1 → 6.2 → 6.4 → 6.5 → … → 6.23 → **6.3** →
 | **6.1** ✅ · Personas (A1 + A3) | Avatares de la demo, fotos de perfil (claim, copia, subida, iniciales con color de persona) y «Borrar mi cuenta» | Iniciar sesión → tu foto en la barra; subir otra; la demo con sus caras; borrar la cuenta borra la foto |
 | **6.2** 🟡 · Acceso (A2 + tema de Keycloak) | Tema GMS en español y proveedores sociales (Discord con su ADR) | Capturas de cada página, axe, inicio de sesión de punta a punta; tú pruebas cada proveedor con tus apps OAuth |
 | **6.4** ✅ · Pantalla 9 · A (Personas y Accesos) | Motor de escenas 3D y Vista 2D, edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
-| **6.5** · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro) | Simulacro, crónica verificada, recibos, desviaciones, almacenamiento con cuotas y limpieza, y salud de las conexiones | Captura frente a `09-b`; romper un hash a propósito en la base de pruebas → «manipulada» |
+| **6.5** ✅ · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro) | Simulacro, crónica verificada, recibos, desviaciones, almacenamiento con cuotas y limpieza, y salud de las conexiones | Captura frente a `09-b`; romper un hash a propósito en la base de pruebas → «manipulada» |
 | **6.6** · Pantalla 7 · A (Museo y revisión) | Museo 3D, tipos de asset, comparación medida, regla, iluminación, cadena de entrega, dependencias y prioridad, origen y recorrido | Captura frente a `07-a`; pedir «+20 %» y subir la v3 → «✓ cambio cumplido» |
 | **6.7** · Pantalla 7 · B (Optimización) | Vista partida, matriz, generar versión optimizada con opciones, mapa de densidad, conjuntos, rayos X y WebXR | Captura frente a `07-b`; generar la variante de Switch y ver el ahorro real |
 | **6.8** · Pantalla 3 · A (LiveOps, edición segura) | Arena de combate determinista, diales, dependencias, validación, interruptores por plataforma, doble llave, eventos con reloj, despliegue gradual de config con escudo, barrera de versiones, edición simultánea, lectura de impacto y rebobinado. **Aquí nace la capa de IA** | Captura frente a `03-a`; 40 → 65 → el combate dura menos de verdad; el escudo revierte solo |
@@ -765,3 +765,32 @@ pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una
 - Pendiente para el 6.5 (pantalla 9 · B): simulacro de brecha (la planta en coral = alcanzable ya está en el
   edificio), Auditoría e Infraestructura con su diseño propio (hoy son la crónica y los detalles en la columna
   izquierda).
+
+### Bloque 6.5: lo que cambió
+
+- **Simulacro** como modo de la pantalla:
+  - botón rojo junto a las pestañas, o `?simulacro`;
+  - elige una cuenta (por defecto alguien de desarrollo conectado: Javier en la demo);
+  - enseña en coral las plantas que alcanzaría sola y en gris las protegidas;
+  - dice «Podría tocar: N zonas · M en producción (doble llave ✓)»;
+  - no cambia nada ni escribe en la crónica.
+  - Añadido que no estaba en la imagen: avisa de la **escalada** (quien puede invitar podría darse la segunda llave con
+    otra cuenta suya).
+- **Pestaña Auditoría:** crónica completa a la izquierda; a la derecha, el sello de la crónica («Registro verificado ✓» o
+  «manipulado en #N»), los **recibos de aprobación** atados a la huella sha256 y las **desviaciones** respecto a los
+  accesos acordados («Darlos por buenos»).
+- **Pestaña Infraestructura:**
+  - almacenamiento por tipo y conexiones con qué deja de funcionar si caen;
+  - **simulador de limpieza**: conservar 3, 5, 10 o 20 builds; guardarlo como regla o «Liberar ahora».
+  - Lo publicado y lo que se está desplegando nunca se libera.
+  - Una build liberada queda como `purged` (web: «Liberada»; CLI: «liberada») y no se puede desplegar.
+- La demo trae accesos acordados hace 12 días por Lucía y una desviación: Jorge amplió el pase de Sara.
+- La web ya entiende el estado `awaiting` en Despliegues: antes, un lanzamiento esperando la segunda llave rompía el
+  panel.
+- Comprobado con Playwright a 1440×810 (`capturas/6.5/`):
+  - simulacro en 3D y 2D;
+  - otra cuenta (Lucía, propietaria: 1 acción en producción, la escalada);
+  - simulador de limpieza;
+  - Auditoría e Infraestructura;
+  - axe sin fallos y movimiento reducido.
+- ADR 0016.

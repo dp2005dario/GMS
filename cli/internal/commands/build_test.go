@@ -102,3 +102,12 @@ func TestDetachedHeadIsNotSentAsBranch(t *testing.T) {
 		t.Errorf("no debería enviar «HEAD» como rama")
 	}
 }
+
+func TestStatusLabelSaysPurgedBuildsWereFreed(t *testing.T) {
+	cases := map[string]string{"uploaded": "subida", "failed": "fallida", "purged": "liberada", "pending_upload": "pendiente"}
+	for status, want := range cases {
+		if got := statusLabel(status); got != want {
+			t.Errorf("statusLabel(%q) = %q, quería %q", status, got, want)
+		}
+	}
+}

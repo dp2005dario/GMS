@@ -1,7 +1,7 @@
 // Edificio del estudio: la escena 3D (diferida) o su Vista 2D accesible, con el ascensor de departamentos.
 import { lazy, Suspense, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
-import { elevatorKey, PRESENCE_LABEL, type Zone, type ZoneState } from "../../building";
+import { elevatorKey, PRESENCE_LABEL, type FloorState, type Zone } from "../../building";
 import { webglAvailable } from "../../scene/support";
 import { personColor } from "../../shell";
 import type { Member } from "../../team";
@@ -12,7 +12,12 @@ const Building3D = lazy(() => import("./Building3D"));
 
 export type FloorMode = "normal" | "simulate";
 
-const STATE_TEXT: Record<ZoneState, string> = { open: "La abre", read: "Solo la ve", closed: "Cerrada" };
+const STATE_TEXT: Record<FloorState, string> = {
+  open: "La abre",
+  read: "Solo la ve",
+  closed: "Cerrada",
+  reachable: "Alcanzable",
+};
 
 export function StudioBuilding({
   studio,
@@ -21,10 +26,12 @@ export function StudioBuilding({
   byFloor,
   selected,
   onSelect,
+  drill = false,
 }: {
+  drill?: boolean;
   studio: string;
   zones: Zone[];
-  states: Record<string, ZoneState> | null;
+  states: Record<string, FloorState> | null;
   byFloor: Record<string, Member[]>;
   selected: string | null;
   onSelect: (key: string | null) => void;
@@ -79,9 +86,14 @@ export function StudioBuilding({
             {view === "3d" ? "Vista 2D" : "Vista 3D"}
           </button>
         )}
-        {states && (
+        {states && !drill && (
           <span className="shell-building-legend" aria-hidden>
             <i className="open" /> La abre (en su color) <i className="read" /> Solo la ve <i className="closed" /> Cerrada
+          </span>
+        )}
+        {states && drill && (
+          <span className="shell-building-legend" aria-hidden>
+            <i className="reachable" /> Alcanzable <i className="read" /> Protegida o solo lectura
           </span>
         )}
       </div>
@@ -97,7 +109,7 @@ function Elevator({
   onSelect,
 }: {
   zones: Zone[];
-  states: Record<string, ZoneState> | null;
+  states: Record<string, FloorState> | null;
   selected: string | null;
   onSelect: (key: string | null) => void;
 }) {
@@ -127,7 +139,7 @@ function Elevator({
               onClick={() => onSelect(selected === z.key ? null : z.key)}
               title={z.description}
             >
-              <LockIcon size={16} open={state === "open"} />
+              <LockIcon size={16} open={state === "open" || state === "reachable"} />
               <span>{z.label}</span>
               {state && <span className="visually-hidden">: {STATE_TEXT[state]}</span>}
             </button>
@@ -148,7 +160,7 @@ function Building2D({
   sign,
 }: {
   zones: Zone[];
-  states: Record<string, ZoneState> | null;
+  states: Record<string, FloorState> | null;
   byFloor: Record<string, Member[]>;
   selected: string | null;
   onSelect: (key: string | null) => void;
@@ -167,7 +179,7 @@ function Building2D({
             <li key={z.key} className={`${state ?? ""} ${selected === z.key ? "active" : ""}`}>
               <button className="shell-floor-2d" onClick={() => onSelect(selected === z.key ? null : z.key)} aria-pressed={selected === z.key}>
                 <span className="shell-floor-2d-name">
-                  <LockIcon size={16} open={state === "open"} /> {z.label}
+                  <LockIcon size={16} open={state === "open" || state === "reachable"} /> {z.label}
                   {state && <span className={`shell-floor-state ${state}`}>{STATE_TEXT[state]}</span>}
                 </span>
                 <span className="muted small">{z.description}</span>

@@ -27,6 +27,7 @@ const BAKES = [
   { seconds: 7200, label: "2 h" },
 ];
 const STATUS: Record<Rollout["status"], string> = {
+  awaiting: "Esperando la segunda llave",
   running: "En curso",
   paused: "En pausa",
   completed: "Completado",
@@ -248,6 +249,18 @@ function RolloutView({
     };
   }, [studio.id, game.id, env, rollout.id]);
 
+  if (rollout.status === "awaiting") {
+    return (
+      <div className="rollout">
+        <span className="eyebrow">Lanzamiento esperando la segunda llave · v{rollout.build.label}</span>
+        <p className="muted">
+          {rollout.created_by ? `${rollout.created_by} pidió publicarla. ` : ""}El guardián de producción pide que otra
+          persona lo apruebe antes de llegar a ningún jugador. Se aprueba o se rechaza en{" "}
+          <a href={`/${studio.slug}/equipo`}>Equipo → Guardián de producción</a>.
+        </p>
+      </div>
+    );
+  }
   const elapsed = (now - new Date(rollout.stage_started_at).getTime()) / 1000;
   const left = Math.max(0, rollout.bake_seconds - elapsed);
   const last = rollout.stage >= rollout.stages.length - 1;

@@ -74,6 +74,12 @@ class FakeStorage:
             self.blobs.pop(key, None)
         return len(keys)
 
+    def delete_objects(self, keys: list[str]) -> int:
+        for key in keys:
+            self.objects.pop(key, None)
+            self.blobs.pop(key, None)
+        return len(keys)
+
 
 FAKE_STORAGE = FakeStorage()
 

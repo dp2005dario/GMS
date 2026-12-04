@@ -10,6 +10,7 @@ const STATUS: Record<Build["status"], { label: string; tone: string }> = {
   uploaded: { label: "Subida", tone: "stable" },
   pending_upload: { label: "Pendiente", tone: "muted" },
   failed: { label: "Fallida", tone: "problem" },
+  purged: { label: "Liberada", tone: "muted" },
 };
 
 type Props = { studio: Studio; game: Game; refreshKey: number };

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type JSX } from "react";
 
 import type { Game, Studio } from "../api";
-import { formatBytes, HOME_FLOOR, peopleByFloor, selectionAccess, zoneStates, type Selection } from "../building";
+import { HOME_FLOOR, peopleByFloor, selectionAccess, zoneStates, type Selection } from "../building";
 import { relativeTime, timeUntil } from "../format";
 import {
   accessLabel,
@@ -22,11 +22,12 @@ import {
   type Role,
   type StorageUsage,
 } from "../team";
+import { drillFloorStates, type Drift, type Drill, type Receipt } from "../oversight";
 import { can } from "../permissions";
 import { teamApi } from "../teamApi";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Dialogs";
-import { CloudIcon, CopyIcon, DocIcon, KeyIcon, PersonIcon } from "./Icons";
+import { CloudIcon, CopyIcon, DocIcon, KeyIcon, PersonIcon, ShieldIcon } from "./Icons";
 import { InvitationsDialog, MemberDialog, OffboardDialog, ReviewDialog } from "./team/dialogs";
 import {
   AccessSimulator,
@@ -42,6 +43,15 @@ import {
   RulesCard,
   StorageCard,
 } from "./team/parts";
+import {
+  ChronicleSealCard,
+  CleanupSimulator,
+  DrillPanel,
+  DrillSummaryCard,
+  DriftCard,
+  ReceiptsCard,
+  StorageTypesCard,
+} from "./team/oversightParts";
 import { StudioBuilding } from "./team/StudioBuilding";
 import type { Toast } from "./Toasts";
 
@@ -103,6 +113,15 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
   const [reviewing, setReviewing] = useState(false);
   const [showInvitations, setShowInvitations] = useState(false);
   const [showMatrix, setShowMatrix] = useState(false);
+  // Supervisión (bloque 6.5): simulacro, crónica verificada, recibos y desviaciones
+  const [drillMode, setDrillMode] = useState(() => new URLSearchParams(window.location.search).has("simulacro"));
+  const [drillPerson, setDrillPerson] = useState<Member | null>(null);
+  const [drill, setDrill] = useState<Drill | null>(null);
+  const [drilling, setDrilling] = useState(false);
+  const [chain, setChain] = useState<ChainCheck | null>(null);
+  const [receipts, setReceipts] = useState<Receipt[] | null>(null);
+  const [drift, setDrift] = useState<Drift | null>(null);
+  const [showCleanup, setShowCleanup] = useState(false);
   const box = useFitHeight();
 
   useEffect(() => {
@@ -123,6 +142,9 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
     if (can(studio, "audit.view")) teamApi.audit(studio.id, {}).then(keep(setActivity)).catch(() => undefined);
     if (lead) teamApi.invitations(studio.id).then(keep(setInvitations)).catch(() => undefined);
     if (manage) teamApi.review(studio.id).then(keep(setReview)).catch(() => undefined);
+    if (can(studio, "audit.verify")) teamApi.verify(studio.id).then(keep(setChain)).catch(() => undefined);
+    if (can(studio, "audit.view")) teamApi.receipts(studio.id).then(keep(setReceipts)).catch(() => undefined);
+    if (manage) teamApi.drift(studio.id).then(keep(setDrift)).catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -132,13 +154,53 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
     teamApi.kit(studio.id, kitRole ?? undefined).then(setKit).catch(() => setKit(null));
   }, [studio.id, allowed, kitRole, refreshKey, reload]);
 
+  // La cuenta del simulacro: por defecto, alguien de desarrollo que no seas tú (Javier en la demo)
+  useEffect(() => {
+    if (drillPerson || !members) return;
+    const active = members.filter((m) => m.status === "active");
+    // Mejor alguien conectado ahora (presencia compartida): es la cuenta que más preocupa si la roban
+    const devs = active.filter((m) => !m.you && m.role === "developer");
+    const pick = devs.find((m) => m.presence) ?? devs[0] ?? active.find((m) => !m.you) ?? active[0];
+    if (pick) setDrillPerson(pick);
+  }, [members, drillPerson]);
+  async function runDrill(person: Member | null = drillPerson) {
+    if (!person) return;
+    setDrilling(true);
+    try {
+      setDrill(await teamApi.drill(studio.id, person.user_id));
+    } catch (e) {
+      notify("problem", (e as Error).message);
+    } finally {
+      setDrilling(false);
+    }
+  }
+  // Al entrar en el simulacro se simula ya la cuenta elegida
+  useEffect(() => {
+    if (drillMode && drillPerson && !drill) void runDrill(drillPerson);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drillMode, drillPerson]);
+
+  async function agree() {
+    setBusy(true);
+    try {
+      const out = await teamApi.agree(studio.id);
+      notify("stable", out.accepted ? `Accesos de ahora acordados (${out.accepted} cambios aceptados)` : "Accesos de ahora acordados");
+      setReload((n) => n + 1);
+    } catch (e) {
+      notify("problem", (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const zones = matrix?.zones ?? [];
   const byFloor = useMemo(() => peopleByFloor(members ?? [], zones), [members, zones]);
   const states = useMemo(() => {
+    if (drillMode) return drill ? drillFloorStates(drill) : null;
     if (!matrix || tab !== "accesos") return null;
     const { role: r, limited } = selectionAccess(selection);
     return zoneStates(matrix, r, limited);
-  }, [matrix, tab, selection]);
+  }, [matrix, tab, selection, drillMode, drill]);
   const pending = (invitations ?? []).filter((i) => i.status === "pending").length;
   const isVisitor = (members ?? []).some((m) => m.you && m.email === "visitante@demo.gms");
 
@@ -235,32 +297,57 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
       <h1 id="team-title" className="visually-hidden">
         Equipo, permisos y ajustes de {studio.name}
       </h1>
-      <div className="shell-team-tabs" role="tablist" aria-label="Sección">
+      <div className="shell-team-tabs">
+        <div className="shell-team-tablist" role="tablist" aria-label="Sección">
         {TABS.map((t) => (
           <button
             key={t.key}
             role="tab"
             id={`tab-${t.key}`}
-            aria-selected={tab === t.key}
+            aria-selected={tab === t.key && !drillMode}
             aria-controls="team-left"
-            className={tab === t.key ? "active" : ""}
-            onClick={() => setTab(t.key)}
+            className={tab === t.key && !drillMode ? "active" : ""}
+            onClick={() => (setTab(t.key), setDrillMode(false))}
           >
             {t.icon()} {t.label}
           </button>
         ))}
+        </div>
+        <button
+          className={`shell-drill-toggle ${drillMode ? "active" : ""}`}
+          aria-pressed={drillMode}
+          onClick={() => setDrillMode((v) => !v)}
+          title="Qué podría hacer alguien con una cuenta robada. No cambia nada ni queda en la crónica."
+        >
+          <ShieldIcon size={20} /> Simulacro <span className="small">· no se cambia nada real</span>
+        </button>
       </div>
       {error && <div className="notice problem">{error}</div>}
 
       <div className="shell-team-grid">
-        <div className="shell-team-left" id="team-left" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          {tab === "accesos" && matrix && (
+        <div
+          className="shell-team-left"
+          id="team-left"
+          tabIndex={0}
+          {...(drillMode ? { role: "region", "aria-label": "Simulacro" } : { role: "tabpanel", "aria-labelledby": `tab-${tab}` })}
+        >
+          {drillMode && (
+            <DrillPanel
+              members={members ?? []}
+              person={drillPerson}
+              onPerson={(m) => (setDrillPerson(m), setDrill(null))}
+              drill={drill}
+              busy={drilling}
+              onRun={() => runDrill()}
+            />
+          )}
+          {!drillMode && tab === "accesos" && matrix && (
             <>
               <AccessSimulator matrix={matrix} members={members ?? []} selection={selection} onSelect={setSelection} />
               {membersCard(false)}
             </>
           )}
-          {tab === "personas" && (
+          {!drillMode && tab === "personas" && (
             <>
               <PresencePicker value={presence} onChange={changePresence} disabled={isVisitor} />
               {membersCard(true)}
@@ -274,8 +361,8 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
               />
             </>
           )}
-          {tab === "auditoria" && (
-            <section className="shell-team-card shell-chronicle-card" aria-label="Crónica del estudio">
+          {!drillMode && tab === "auditoria" && (
+            <section className="shell-team-card shell-chronicle-card" aria-label="Crónica completa">
               <header>
                 <h2>Crónica del estudio</h2>
                 <button className="shell-link-button" onClick={() => setShowMatrix(true)}>
@@ -285,26 +372,9 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
               <Chronicle studio={studio} members={members ?? []} verify={can(studio, "audit.verify")} refreshKey={refreshKey} />
             </section>
           )}
-          {tab === "infra" && (
+          {!drillMode && tab === "infra" && (
             <>
-              <section className="shell-team-card shell-storage-detail" aria-label="Almacenamiento por tipo">
-                <h2>Almacenamiento por tipo</h2>
-                <ul>
-                  {(usage?.by_type ?? []).map((t) => (
-                    <li key={t.key}>
-                      <span>{t.label}</span>
-                      <b>{formatBytes(t.bytes)}</b>
-                      <span className="shell-meter small" aria-hidden>
-                        <i style={{ width: `${usage && usage.used_bytes ? Math.max(1, (t.bytes / usage.used_bytes) * 100) : 0}%` }} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="muted small">
-                  Medido en el almacenamiento real{usage ? ` ${relativeTime(usage.measured_at)}` : ""}. Cuota del plan
-                  gratuito: {usage ? formatBytes(usage.quota_bytes) : "…"}.
-                </p>
-              </section>
+              <StorageTypesCard usage={usage} />
               <ConnectionsCard connections={connections} compact={false} />
             </>
           )}
@@ -319,21 +389,51 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
               byFloor={byFloor}
               selected={floor}
               onSelect={setFloor}
+              drill={drillMode}
             />
           )}
-          <div className="shell-team-bottom">
-            <RulesCard guard={guard} studio={studio} onToggle={toggleRule} busy={busy} />
-            <StorageCard usage={usage} onMore={() => setTab("infra")} />
-            <ConnectionsCard connections={connections} />
-          </div>
+          {drillMode || tab === "infra" ? (
+            <div className="shell-team-bottom two">
+              {drillMode ? (
+                <ConnectionsCard connections={connections} />
+              ) : (
+                <RulesCard guard={guard} studio={studio} onToggle={toggleRule} busy={busy} />
+              )}
+              <ChronicleSealCard check={chain} entries={activity} onAll={() => (setDrillMode(false), setTab("auditoria"))} />
+            </div>
+          ) : (
+            <div className="shell-team-bottom">
+              <RulesCard guard={guard} studio={studio} onToggle={toggleRule} busy={busy} />
+              <StorageCard usage={usage} onMore={() => setTab("infra")} />
+              <ConnectionsCard connections={connections} />
+            </div>
+          )}
         </div>
 
-        <div className="shell-team-right" role="region" aria-label="Guardián, pases y actividad">
-          <GuardianCard guard={guard} onDecide={decide} busy={busy} />
-          <PassCard members={members ?? []} matrix={matrix} onOpen={openPerson} />
-          {manage && <CleanupCard review={review} onReview={() => setReviewing(true)} />}
-          {activity && <ActivityCard entries={activity} onAll={() => setTab("auditoria")} />}
-        </div>
+        {drillMode ? (
+          <div className="shell-team-right" tabIndex={0} role="region" aria-label="Resumen del simulacro y almacenamiento">
+            <DrillSummaryCard drill={drill} />
+            <StorageTypesCard usage={usage} />
+            <CleanupSimulator studio={studio} compact onOpen={() => setShowCleanup(true)} notify={notify} onChanged={() => setReload((n) => n + 1)} />
+          </div>
+        ) : tab === "auditoria" ? (
+          <div className="shell-team-right" tabIndex={0} role="region" aria-label="Crónica verificada, recibos y desviaciones">
+            <ChronicleSealCard check={chain} entries={null} />
+            <ReceiptsCard receipts={receipts} />
+            {manage && <DriftCard drift={drift} studio={studio} onAgree={agree} busy={busy} />}
+          </div>
+        ) : tab === "infra" ? (
+          <div className="shell-team-right" tabIndex={0} role="region" aria-label="Limpieza del almacenamiento">
+            <CleanupSimulator studio={studio} notify={notify} onChanged={() => setReload((n) => n + 1)} />
+          </div>
+        ) : (
+          <div className="shell-team-right" tabIndex={0} role="region" aria-label="Guardián, pases y actividad">
+            <GuardianCard guard={guard} onDecide={decide} busy={busy} />
+            <PassCard members={members ?? []} matrix={matrix} onOpen={openPerson} />
+            {manage && <CleanupCard review={review} onReview={() => setReviewing(true)} />}
+            {activity && <ActivityCard entries={activity} onAll={() => setTab("auditoria")} />}
+          </div>
+        )}
       </div>
 
       {inviting && matrix && (
@@ -411,6 +511,11 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
       )}
       {showInvitations && (
         <InvitationsDialog invitations={invitations ?? []} matrix={matrix} onRevoke={revoke} onClose={() => setShowInvitations(false)} />
+      )}
+      {showCleanup && (
+        <Modal title="Simulador de limpieza" onClose={() => setShowCleanup(false)}>
+          <CleanupSimulator studio={studio} notify={notify} onChanged={() => setReload((n) => n + 1)} />
+        </Modal>
       )}
       {showMatrix && matrix && (
         <Modal title="Matriz de permisos" onClose={() => setShowMatrix(false)}>

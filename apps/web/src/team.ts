@@ -241,6 +241,16 @@ export function describe(entry: Pick<AuditEntry, "action" | "data">): string {
       return `aplicó la salida segura a ${name}${d.assets ? ` (sus ${d.assets} assets pasan a ${d.to})` : ""}`;
     case "member.pass_expired":
       return `caducó el pase de ${name}${d.assets ? `: sus ${d.assets} entregas pasan a ${d.to}` : ""}`;
+    case "access.agreed": {
+      const accepted = Array.isArray(d.accepted) ? d.accepted.length : 0;
+      return accepted
+        ? `dio por buenos los accesos de ahora (aceptó ${accepted} ${accepted === 1 ? "cambio" : "cambios"})`
+        : "dio por buenos los accesos de ahora";
+    }
+    case "retention.changed":
+      return d.to ? `fijó conservar ${d.to} builds por juego y plataforma` : "quitó la regla de conservación de builds";
+    case "storage.cleaned":
+      return `liberó ${d.count} ${d.count === 1 ? "build antigua" : "builds antiguas"} (se conservan ${d.keep} por plataforma)`;
     case "guard.rule_changed":
       return `cambió la regla «${d.label ?? d.action}»: ${d.to === 2 ? "doble llave" : "una llave"}`;
     case "deploy.requested":

@@ -164,6 +164,7 @@ class BuildOut(BaseModel):
     sha256: str
     created_at: datetime
     uploaded_at: datetime | None
+    purged_at: datetime | None = None
     download_url: str | None = None
 
 

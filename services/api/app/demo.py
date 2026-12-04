@@ -34,6 +34,7 @@ from app.config import settings
 from app.db import sa_url, set_context
 from app.ids import uuid7
 from app.models import (
+    AccessAgreement,
     Asset,
     BugReport,
     Build,
@@ -518,7 +519,40 @@ async def seed(session: AsyncSession) -> UUID:
     except Exception:  # noqa: BLE001 - sin almacenamiento (o sin modelos) la demo funciona igual, sin museo
         log.warning("No se pudo sembrar el museo de assets de la demo", exc_info=True)
     await _seed_usage(session, studio.id, team, now)
+    await _seed_agreement(session, studio.id, team, now)
     return studio.id
+
+
+async def _seed_agreement(session, studio_id: UUID, team, now) -> None:
+    """Accesos acordados hace 12 días (Lucía). Después, Jorge amplió el pase de Sara sin volver a acordarlo: es la
+    desviación que enseña la pantalla 9 · B."""
+    from app.routers.oversight import _current_snapshot
+
+    lucia, jorge, sara = team["lucia@demo.gms"], team["jorge@demo.gms"], team["sara@demo.gms"]
+    snapshot = await _current_snapshot(session, studio_id)
+    entry = snapshot["members"].get(str(sara.id))
+    membership = await session.scalar(
+        select(Membership).where(Membership.studio_id == studio_id, Membership.user_id == sara.id)
+    )
+    if entry and membership and membership.expires_at:
+        agreed_until = membership.expires_at - timedelta(days=14)
+        entry["expires_at"] = agreed_until.isoformat()
+        await audit.record(
+            session,
+            studio_id=studio_id,
+            actor_id=jorge.id,
+            action="member.updated",
+            resource_type="member",
+            resource_id=sara.id,
+            data={
+                "name": sara.display_name,
+                "changes": {"expires_at": {"from": agreed_until.isoformat(), "to": membership.expires_at.isoformat()}},
+            },
+        )
+    session.add(
+        AccessAgreement(studio_id=studio_id, snapshot=snapshot, agreed_by=lucia.id, agreed_at=now - timedelta(days=12))
+    )
+    await session.flush()
 
 
 async def _seed_guardian(session, studio_id: UUID, game_id: UUID, team, storage, now) -> None:
@@ -880,6 +914,15 @@ async def _replays_current(session: AsyncSession) -> bool:
         and bool(releases)
         and museum
         and bool(invitations)
+        # Bloque 6.5: los accesos acordados (si faltan, la demo es de antes: se vuelve a sembrar)
+        and bool(
+            await session.scalar(
+                select(func.count())
+                .select_from(AccessAgreement)
+                .join(Studio, Studio.id == AccessAgreement.studio_id)
+                .where(Studio.slug == DEMO_SLUG)
+            )
+        )
         # Bloque 6.4: el guardián de producción (si falta, la demo es de antes: se vuelve a sembrar)
         and bool(
             await session.scalar(

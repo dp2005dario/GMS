@@ -18,6 +18,7 @@ import type {
   Role,
   StorageUsage,
 } from "./team";
+import type { Drift, Drill, Receipt, Retention } from "./oversight";
 
 export const teamApi = {
   permissions: () => request<Matrix>("GET", "/v1/permissions"),
@@ -73,4 +74,15 @@ export const teamApi = {
     request<unknown>("POST", `/v1/studios/${s}/games/${gameId}/config/${versionId}/${approve ? "approve" : "reject"}`),
   storage: (s: string) => request<StorageUsage>("GET", `/v1/studios/${s}/storage`),
   connections: (s: string) => request<{ connections: Connection[] }>("GET", `/v1/studios/${s}/connections`),
+  // Supervisión (bloque 6.5)
+  drill: (s: string, userId: string) => request<Drill>("GET", `/v1/studios/${s}/drill/${userId}`),
+  receipts: (s: string) => request<Receipt[]>("GET", `/v1/studios/${s}/receipts`),
+  drift: (s: string) => request<Drift>("GET", `/v1/studios/${s}/access-drift`),
+  agree: (s: string) => request<{ agreed_at: string; accepted: number }>("POST", `/v1/studios/${s}/access-agreement`),
+  retention: (s: string, keep?: number) =>
+    request<Retention>("GET", `/v1/studios/${s}/retention${keep ? `?keep=${keep}` : ""}`),
+  setRetention: (s: string, keep: number | null) =>
+    request<{ keep_builds: number | null }>("PUT", `/v1/studios/${s}/retention`, { keep_builds: keep }),
+  cleanup: (s: string, keep: number) =>
+    request<{ count: number; freed_bytes: number }>("POST", `/v1/studios/${s}/storage/cleanup`, { keep_builds: keep }),
 };

@@ -24,6 +24,7 @@ class Storage(Protocol):
     def get_object(self, key: str) -> bytes | None: ...
     def stream_object(self, key: str) -> Iterator[bytes] | None: ...
     def delete_prefix(self, prefix: str) -> int: ...
+    def delete_objects(self, keys: list[str]) -> int: ...
     def sizes(self, prefix: str) -> Iterator[tuple[str, int]]: ...
 
 
@@ -101,6 +102,13 @@ class S3Storage:
                 self.internal.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
                 deleted += len(keys)
         return deleted
+
+    def delete_objects(self, keys: list[str]) -> int:
+        """Borra estas claves exactas (las builds que libera una regla de conservación)."""
+        for start in range(0, len(keys), 1000):
+            chunk = [{"Key": k} for k in keys[start : start + 1000]]
+            self.internal.delete_objects(Bucket=self.bucket, Delete={"Objects": chunk, "Quiet": True})
+        return len(keys)
 
     def sizes(self, prefix: str) -> Iterator[tuple[str, int]]:
         """Clave y tamaño de cada objeto bajo el prefijo (para «Almacenamiento» en Equipo)."""
