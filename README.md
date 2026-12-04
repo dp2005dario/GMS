@@ -95,7 +95,8 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | 2 · Demo viva: carreras y mazmorra 3D, SDK, LiveOps con doble llave, modo demo sin registro | ✅ Hecha |
 | 3 · QA y telemetría: bugs con repetición exacta y nota de voz (Whisper), `gms reproduce`, matemáticas deterministas, telemetría en Go y prueba de carga | ✅ Hecha |
 | 4 · Despliegues graduales con reversión automática, copias de seguridad cifradas y comprobadas, trazas distribuidas (OpenTelemetry + Jaeger) | ✅ Hecha |
-| 5 · Assets, equipo y portada | ⚪ Pendiente |
+| 5 · Museo de assets: presupuesto por plataforma, optimización automática, búsqueda con IA, revisión anclada | ✅ Hecha |
+| 5 · Equipo e invitaciones, portada | ⚪ Pendiente |
 | 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
 
 ## Probar sin registrarse
@@ -169,6 +170,30 @@ gms.onChange((values) => aplicar(values));
 await gms.start();
 ```
 
+### Museo de assets
+
+En la pestaña **Assets** están los modelos 3D del estudio. Cada uno lleva un semáforo por plataforma (Steam, PlayStation, Switch y web) frente al presupuesto de su tipo, con el motivo de cada rojo. Al subir un modelo, el **worker-assets (Node + glTF-Transform)** hace varias cosas:
+
+- lo valida con el validador oficial de Khronos;
+- saca su ficha técnica y su miniatura;
+- para cada plataforma que se pasa, crea una **versión optimizada**: geometría simplificada pieza a pieza, texturas KTX2, LOD1/LOD2 y compresión meshopt.
+
+La ficha enseña el antes y el después. En la demo, el jefe *Thornwarden* pasa de 979.305 triángulos (66,9 MB) a 13.117 en Switch (1,7 MB).
+
+- **Búsqueda en lenguaje natural** con CLIP en local («cofre del tesoro dorado») y aviso de **posibles duplicados**.
+- **Visor 3D** con el original o cada variante, sus LOD, vista de alambre y animaciones.
+- **Versiones con diferencias** («+33 huesos, animaciones nuevas: Attack, Idle…») y **revisión** con comentarios anclados a un ángulo de cámara y a un fotograma: «Ver desde aquí» vuelve justo a ese punto.
+- Autor, licencia y fuente de cada modelo, a la vista.
+
+```bash
+gms asset push capitan.glb --kind character --tags soldado,tercios --note "Con esqueleto y 5 animaciones"
+gms asset list --red switch            # lo que aún no cabe en Switch
+gms asset search "cofre del tesoro dorado"
+gms asset pull thornwarden --platform switch   # la variante optimizada para Switch
+```
+
+Por qué está hecho así: [`docs/adr/0012-museo-de-assets.md`](docs/adr/0012-museo-de-assets.md).
+
 ### Copias de seguridad
 
 El servicio **gms-backup (Go)** copia cada noche las bases `gms` y `keycloak` con `pg_dump`. Las cifra con [age](https://age-encryption.org), las guarda en RustFS y, si se configura, también en Azure. Antes de darla por buena, **restaura cada copia** en una base temporal y comprueba que cada tabla tiene las mismas filas y que cada crónica termina en el mismo hash. Retención: 7 días, 4 semanas y 6 meses.
@@ -185,7 +210,7 @@ Manual de recuperación de desastre (probado en un servidor vacío): [`docs/oper
 ```
 apps/        web y portada (TypeScript)
 edge/        Cloudflare Workers
-services/    api (Python) · ingest (Go, telemetría) · backup (Go, copias) · workers
+services/    api (Python) · ingest (Go, telemetría) · backup (Go, copias) · worker-assets (Node, modelos 3D)
 load/        pruebas de carga (k6)
 cli/         CLI gms (Go)
 sdk/         SDK para los juegos
@@ -229,6 +254,10 @@ gms reproduce 12        # descarga la repetición del bug #12 y la abre en el vi
 gms deploy 14 --stages 5,25,50,100 --bake 10m   # lanzamiento gradual con reversión automática
 gms rollout             # estado de los lanzamientos
 gms rollback web        # revertir ya
+gms asset push modelo.glb --kind prop   # sube un modelo 3D al museo y espera a que se procese
+gms asset list --red switch             # assets que se pasan del presupuesto de Switch
+gms asset search "espada dorada"        # búsqueda en lenguaje natural
+gms asset pull espada --platform web    # baja la variante optimizada para la web
 ```
 
 En CI se usa la variable `GMS_TOKEN` en lugar de `gms login`.

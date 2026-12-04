@@ -16,7 +16,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - «Rollback» se dice **«Revertir configuración»** en LiveOps.
 - **Pantallas asentadas = réplica al 100 %.** La interfaz actual es PROVISIONAL a propósito. En la **fase 6** se
   rehacen las **10 pantallas** exactamente como las imágenes asentadas (ChatGPT/Gemini), con TODAS las ideas
-  de las lluvias de ideas y todos los extras. Es la parte más grande del proyecto. Pídele a Darío las imágenes.
+  de las lluvias de ideas y todos los extras. Es la parte más grande del proyecto. **Fuente obligatoria: `docs/pantallas/`** (README, documento maestro con
+  la especificación de cada pantalla y la conversación de diseño completa; imágenes en `docs/pantallas/imagenes/`).
 - Las simulaciones de los juegos de demo deben ser **deterministas**: paso fijo 1/60, aleatoriedad con
   `shared/rng.ts` y **solo `shared/detmath.ts`** para sin/cos/atan2/hypot (nunca `Math.sin` etc. en `sim.ts`:
   difieren entre navegadores). Si cambia la física, sube `REPLAY_VERSION` y regenera las repeticiones de la demo
@@ -32,7 +33,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 4 · Despliegues graduales con reversión automática (pruebas estadísticas) | ✅ |
 | 4 · Copias de seguridad: pg_dump cifrado con age, comprobadas restaurándolas, retención, réplica Azure opcional (ADR 0010) | ✅ |
 | 4 · Trazas distribuidas: OpenTelemetry → Jaeger, de Caddy a cada consulta, también a través de la outbox (ADR 0011) | ✅ |
-| 5 · Assets (glTF-Transform, CLIP, presupuesto por plataforma), equipo/invitaciones/permisos, portada (landing) | ⚪ |
+| 5 · Bloque 1 · Museo de assets: motor glTF-Transform, presupuestos por plataforma, optimización a KTX2/meshopt, CLIP + pgvector, revisión anclada, CLI `gms asset`, pestaña web (ADR 0012) | ✅ |
+| 5 · Bloque 2 · equipo/invitaciones/permisos · Bloque 3 · portada (landing) | ⚪ |
 | 6 · Las 10 pantallas idénticas a las imágenes asentadas + tema de Keycloak en estilo GMS y en español | ⚪ |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
@@ -48,8 +50,14 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   `SkipOrphanClients` descarta consultas sueltas de las tareas de fondo: una tarea nueva que quiera verse en Jaeger
   abre su tramo raíz (`tracing.tracer.start_as_current_span`). La outbox guarda el `traceparent` (migración 0009) y el
   publicador cuelga de él. La API devuelve `X-Trace-Id` (solo si la traza se guarda). Jaeger v2 guarda en memoria.
-- `services/api/app/workers/transcribe.py` — worker de IA (imagen `Dockerfile.ai`, faster-whisper `small`).
-  La cola es la tabla `bug_reports` con `FOR UPDATE SKIP LOCKED`.
+- `services/api/app/workers/` — worker de IA (imagen `Dockerfile.ai`): `transcribe.py` (faster-whisper `small`, cola
+  `bug_reports`) y `assets.py` (cola `asset_versions` en `pending`); ambas con `FOR UPDATE SKIP LOCKED`. `clip.py`: CLIP
+  local (`clip-ViT-B-32` imagen + `clip-ViT-B-32-multilingual-v1` texto), compartido con la búsqueda de la API.
+- `services/worker-assets` — **Node** + glTF-Transform + meshoptimizer + sharp + KTX-Software + FBX2glTF. Servicio HTTP
+  interno sin estado (no toca la base): ficha técnica, validador Khronos, comprobaciones, miniatura (rasterizador por
+  software), variantes por plataforma en rojo con LOD1/2. Presupuestos y semáforo en `services/api/app/assets.py`.
+  Museo de la demo en `services/api/app/demo_assets.py` (créditos de cada modelo); los GLB grandes están en la
+  Release `assets-demo-v1` (`scripts/assets-demo.sh` los baja y comprueba).
 - `services/ingest` — **Go**: `POST /ingest/v1/events` → Redis Stream `gms:telemetry` → agregador por
   juego/entorno/minuto y por versión (`gms:tm:`, `gms:tp:` HyperLogLog, `gms:tv:`, `gms:tvp:`).
 - `services/backup` — **Go**: copias nocturnas (03:30 Madrid) de `gms` y `keycloak` con el rol `gms_backup`
@@ -57,11 +65,12 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   se compara (filas + cabezas de la crónica). `gms-backup list|run|verify|restore|keygen`. Manual de desastre en
   `docs/operaciones/copias-de-seguridad.md`.
 - `cli` — **Go** (cobra). `go install ./cmd/gms`. Comandos: login, init, build push/list, bugs, reproduce,
-  deploy, rollout, rollback.
+  deploy, rollout, rollback, asset push/list/search/pull.
 - `apps/web` — React 19 + Vite + react-router 7 + oidc-client-ts + Three.js. Demos en `src/games/`
-  (carreras y mazmorra). SDK `sdk/js` (`@gms/sdk`): config con ETag, `track()`, `release()`.
-- `infra/` — docker-compose: postgres, redis, storage (**RustFS**, compatible S3; MinIO ya no está en Docker
-  Hub), keycloak (`/auth`, realm `gms`), api, ingest, worker-ai, backup, jaeger (`127.0.0.1:16686`), web, caddy
+  (carreras y mazmorra). Museo: `components/AssetsPanel.tsx` + `AssetDetailView.tsx` + visor `AssetViewer.tsx`
+  (meshopt + KTX2; el transcodificador de Basis lo sirve en `/basis/` un plugin de `vite.config.ts`). SDK `sdk/js` (`@gms/sdk`): config con ETag, `track()`, `release()`.
+- `infra/` — docker-compose: postgres (`pgvector/pgvector:pg17-trixie`), redis, storage (**RustFS**, compatible S3; MinIO ya no está en Docker
+  Hub), keycloak (`/auth`, realm `gms`), api, ingest, worker-ai, worker-assets, backup, jaeger (`127.0.0.1:16686`), web, caddy
   (`127.0.0.1:8090`), k6 (perfil
   `load`), cloudflared (perfil `tunnel`, aún sin dominio).
 - Identidad: Keycloak; clientes `gms-web` (PKCE) y `gms-cli` (device flow). Modo demo: token propio RS256 de la
@@ -106,3 +115,14 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - Jaeger v2 no tiene `/api/services`: su API es `/api/v3/services`, `/api/v3/traces/<id>`, `/api/v3/traces?query.…`.
 - El controlador de despliegues usa pruebas estadísticas (z = 3,0); medir cambios con
   `services/api/scripts/simulate_rollouts.py`.
+- pgvector: la imagen debe ser `-trixie` (la bookworm trae otra glibc y descuadra la colación: `REINDEX` si se cambia).
+  La extensión vive también en `template1` y la comprobación de copias restaura con `--no-comments` (`gms_backup` no
+  puede crear extensiones).
+- CLIP: comparar texto con texto no sirve (0,86–0,97 para todo) y el multilingüe no capta «cofre» ni «tonel»: la
+  búsqueda es imagen + 0,15 × palabras coincidentes. Duplicado desde 0,98 (piezas del mismo pack dan 0,95–0,97).
+- Simplificar: por pieza, no el modelo entero (las aristas duras lo bloquean); las piezas tercas pierden costuras y,
+  si aun así no bajan, `simplifySloppy` con aviso. Primitivas vacías fuera (rompen el codificador meshopt).
+- La historia sembrada de la demo no puede quedar en el futuro: el reloj de la siembra cuenta archivos y revisiones.
+- Para ver la web en un Chromium headless (Playwright en Docker): `host.docker.internal:8090`, con
+  `--unsafely-treat-insecure-origin-as-secure` (si no, no hay `crypto.subtle`) y `--host-resolver-rules=MAP localhost
+  host.docker.internal` (las URL firmadas de RustFS apuntan a `localhost:9000`).
