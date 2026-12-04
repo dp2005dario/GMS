@@ -39,6 +39,7 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 6 · Las 10 pantallas idénticas a las imágenes asentadas + tema de Keycloak en estilo GMS y en español. Plan por bloques en `docs/fase-6.md` (decisiones al final); prompts de imágenes en `docs/fase-6-prompts.md` | 🟡 |
 | 6.0 · Marco común: `Topbar` (campana de avisos, ajustes, `Avatar` con color de persona), `ScreenHeader` (título de cada pantalla y cambio de pantalla; sin pestañas), barra de comandos con grupos y teclas, atajo «G + letra», datos puros en `shell.ts` | ✅ |
 | 6.1 · Personas: fotos de perfil (`app/avatars.py`: claim `picture`, subida, 256 px WebP en `avatars/`, URL con clave aleatoria), `Avatar` con foto en barra, equipo, crónica y museo, «Mi perfil» y «Borrar mi cuenta» (`app/accounts.py` + `delete_account` de Keycloak), equipo de la demo ampliado (migración 0012) | ✅ |
+| 6.2 · Acceso: tema de Keycloak GMS en español (`infra/keycloak/themes/gms`, login + correo, ADR 0014), Google/GitHub/Microsoft/Discord/GitLab activados por `GMS_IDP_*` + `sync.sh`, foto por proveedor, cuentas vinculadas en «Mi perfil», recuperar contraseña y confirmar email con Mailpit. Falta que Darío pruebe cada proveedor (`docs/operaciones/proveedores-de-acceso.md`) | 🟡 |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
 ## Arquitectura
@@ -80,10 +81,13 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   (carreras y mazmorra). Museo: `components/AssetsPanel.tsx` + `AssetDetailView.tsx` + visor `AssetViewer.tsx`
   (meshopt + KTX2; el transcodificador de Basis lo sirve en `/basis/` un plugin de `vite.config.ts`). SDK `sdk/js` (`@gms/sdk`): config con ETag, `track()`, `release()`.
 - `infra/` — docker-compose: postgres (`pgvector/pgvector:pg17-trixie`), redis, storage (**RustFS**, compatible S3; MinIO ya no está en Docker
-  Hub), keycloak (`/auth`, realm `gms`), api, ingest, worker-ai, worker-assets, backup, jaeger (`127.0.0.1:16686`), web, caddy
+  Hub), keycloak (`/auth`, realm `gms`), api, ingest, worker-ai, worker-assets, backup, jaeger (`127.0.0.1:16686`), mail (Mailpit, `127.0.0.1:8025`), web, caddy
   (`127.0.0.1:8090`), k6 (perfil
   `load`), cloudflared (perfil `tunnel`, aún sin dominio).
-- Identidad: Keycloak; clientes `gms-web` (PKCE) y `gms-cli` (device flow). Modo demo: token propio RS256 de la
+- Identidad: Keycloak; clientes `gms-web` (PKCE) y `gms-cli` (device flow). Tema propio `gms` (login y email), montado
+  desde `infra/keycloak/themes/gms`: sin caché en `start-dev`, se ve al recargar. Textos en `messages_es.properties`
+  (todas las claves; `python3 infra/keycloak/comprobar_tema.py --jar <keycloak-themes.jar>`). Correo: Mailpit
+  (`mail`, bandeja en http://localhost:8025). Proveedores sociales: `GMS_IDP_*` en `infra/.env` + `sync.sh`. Modo demo: token propio RS256 de la
   API (clave en memoria; al reiniciar la API la web pide un pase nuevo sola).
 
 ## Cómo trabajar
@@ -117,7 +121,14 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - Para iniciar sesión con Keycloak desde Playwright en Docker, entra por `http://localhost:8090` (la regla del resolver lo
   lleva al anfitrión): `localhost` es un origen seguro y coincide con las `redirectUris`. Por `host.docker.internal` no
   hay `crypto.subtle` y no se puede hacer PKCE. `prompt=create` no abre el registro en Keycloak 26.0: hay que pulsar «Regístrate».
-- Ajustes del realm que ya existe (el JSON solo se importa la primera vez): `infra/keycloak/clients/sync.sh`.
+- Ajustes del realm que ya existe (el JSON solo se importa la primera vez): `infra/keycloak/clients/sync.sh`. Desde Git
+  Bash: `MSYS_NO_PATHCONV=1 docker compose exec keycloak sh /opt/keycloak/data/clients/sync.sh`.
+- kcadm: una clave de config con punto (`user.attribute`) se escribe `-s 'config."user.attribute"=x'`; sin comillas la
+  toma como objeto anidado («Cannot parse the JSON»).
+- Tema de Keycloak: el CSS genérico de botones va dentro de `:where()`; si no, gana a `.gms-button-primary`.
+- Playwright no intercepta (`page.route`) los saltos de una redirección: para ver a dónde manda Keycloak, `page.on("request")`.
+- Una instalación limpia de la API (`pip install .`) trae FastAPI/OpenTelemetry más nuevos que rompen
+  `test_upload_process_and_read_the_museum`: pasa con la imagen `gms-api` construida. Fijar versiones (pendiente).
 - Borrar un estudio entero: `app/studio_data.py` (con la sesión del propietario; lo usan la demo y «Borrar mi cuenta»).
 
 - El violeta de marca (#8b7bff) con texto blanco da 3,3:1 (no llega a AA): en la portada los botones principales usan

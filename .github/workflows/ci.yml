@@ -150,3 +150,8 @@ jobs:
       - name: Validar docker-compose
         working-directory: infra
         run: cp .env.example .env && docker compose config --quiet
+      - name: Comprobar el tema de Keycloak (textos completos en español)
+        run: |
+          docker create --name kc quay.io/keycloak/keycloak:26.0 >/dev/null
+          docker cp "kc:/opt/keycloak/lib/lib/main/$(docker run --rm --entrypoint ls quay.io/keycloak/keycloak:26.0 /opt/keycloak/lib/lib/main | grep keycloak-themes)" themes.jar
+          python3 infra/keycloak/comprobar_tema.py --jar themes.jar

@@ -1,14 +1,16 @@
 {
   "realm": "gms",
   "displayName": "GMS · Game Management System",
+  "loginTheme": "gms",
+  "emailTheme": "gms",
   "enabled": true,
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "rememberMe": true,
-  "verifyEmail": false,
-  "resetPasswordAllowed": false,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
   "sslRequired": "external",
   "passwordPolicy": "length(10) and notUsername and notEmail",
   "bruteForceProtected": true,
@@ -20,6 +22,15 @@
     "en"
   ],
   "defaultLocale": "es",
+  "smtpServer": {
+    "host": "mail",
+    "port": "1025",
+    "from": "no-responder@gms.local",
+    "fromDisplayName": "GMS",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
   "clients": [
     {
       "clientId": "gms-web",

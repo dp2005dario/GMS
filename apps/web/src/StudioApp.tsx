@@ -20,6 +20,7 @@ import { QaPanel } from "./components/QaPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { Toasts, useToasts } from "./components/Toasts";
 import { useStudioEvents } from "./events";
+import { linkResult, withoutLinkParams } from "./linkedAccounts";
 import { can } from "./permissions";
 import { PLATFORMS, type Platform } from "./platforms";
 import { Sidebar } from "./components/Sidebar";
@@ -72,7 +73,13 @@ function Studio() {
   const [palette, setPalette] = useState(false);
   const [newGame, setNewGame] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [profile, setProfile] = useState(false);
+  // Al volver de Keycloak tras vincular una cuenta (?perfil=cuentas&vinculada=…), se reabre «Mi perfil» con el resultado
+  const [linkNotice] = useState(() => linkResult(new URLSearchParams(window.location.search)));
+  const [profile, setProfile] = useState(() => new URLSearchParams(window.location.search).get("perfil") === "cuentas");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("perfil"))
+      window.history.replaceState(null, "", withoutLinkParams(window.location.href));
+  }, []);
   const [archiving, setArchiving] = useState<Game | null>(null);
   const [buildsVersion, setBuildsVersion] = useState(0);
   const [configVersion, setConfigVersion] = useState(0);
@@ -355,7 +362,7 @@ function Studio() {
       />
       <main className="stage">{content}</main>
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
-      {profile && me && <ProfileDialog me={me} onChange={setMe} onClose={() => setProfile(false)} />}
+      {profile && me && <ProfileDialog me={me} onChange={setMe} onClose={() => setProfile(false)} linkNotice={linkNotice} />}
       {settings && studio && (
         <StudioSettings
           studio={studio}

@@ -634,7 +634,7 @@ todo lo demás (incidentes, correlación, fantasmas, colaboración, IA).
 | --- | --- | --- |
 | **6.0** ✅ · Cimientos visuales y marco | Tokens, Inter, componentes base, barra superior (con campana de avisos) y menú lateral como en las imágenes, cabecera de pantalla con cambio de pantalla, barra de comandos con grupos y atajos. Las pantallas provisionales ya viven dentro del marco nuevo | El marco al lado de las 9 imágenes de la app; axe; la portada sigue sin cargar el panel |
 | **6.1** ✅ · Personas (A1 + A3) | Avatares de la demo, fotos de perfil (claim, copia, subida, iniciales con color de persona) y «Borrar mi cuenta» | Iniciar sesión → tu foto en la barra; subir otra; la demo con sus caras; borrar la cuenta borra la foto |
-| **6.2** · Acceso (A2 + tema de Keycloak) | Tema GMS en español y proveedores sociales (Discord con su ADR) | Capturas de cada página, axe, inicio de sesión de punta a punta; tú pruebas cada proveedor con tus apps OAuth |
+| **6.2** 🟡 · Acceso (A2 + tema de Keycloak) | Tema GMS en español y proveedores sociales (Discord con su ADR) | Capturas de cada página, axe, inicio de sesión de punta a punta; tú pruebas cada proveedor con tus apps OAuth |
 | **6.3** · Pantalla 10 · Portada | Hero A, Producto B, Cómo funciona C, Arquitectura interactiva, Sobre mí, pie, parallax e insignias reales | Capturas frente a las 3 imágenes; Lighthouse; la portada no carga ni el panel ni Three.js |
 | **6.4** · Pantalla 9 · A (Personas y Accesos) | Motor de escenas 3D y Vista 2D, edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
 | **6.5** · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro) | Simulacro, crónica verificada, recibos, desviaciones, almacenamiento con cuotas y limpieza, y salud de las conexiones | Captura frente a `09-b`; romper un hash a propósito en la base de pruebas → «manipulada» |
@@ -697,3 +697,26 @@ pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una
   la foto: solo desde Google, GitHub, Discord, GitLab y Gravatar, por https y sin seguir redirecciones.
 - De paso se corrigió una carrera antigua: en el primer inicio de sesión, `/v1/me` y `/v1/studios` llegaban a la vez,
   las dos creaban el usuario y una fallaba con un 500. Ahora se usa `INSERT … ON CONFLICT DO NOTHING`.
+
+### Bloque 6.2 (4 dic 2026): lo que cambió respecto al plan
+
+- **Discord y GitLab con el proveedor OIDC genérico** de Keycloak, no con la extensión comunitaria de Discord: Discord
+  publica su configuración OIDC, la extensión no se publica desde 2024 y el GitLab de serie no deja importar la foto
+  (ADR 0014).
+- **Microsoft no trae foto**: Graph la da como binario, no como URL. Esas cuentas suben la suya o van con iniciales.
+- **Correo en local con Mailpit** (`http://localhost:8025`): se activan «¿Has olvidado la contraseña?» y confirmar el
+  email al registrarse. En producción, cualquier SMTP gratuito con `GMS_SMTP_*`.
+- **Cuentas vinculadas en «Mi perfil»** con la API de cuenta de Keycloak y su enlace firmado de vinculación. No se deja
+  quitar la última forma de entrar.
+- Textos: las 460 claves de acceso y las 59 de correo, revisadas (de «tú»). La CI comprueba que no falte ninguna contra
+  el JAR de Keycloak.
+- Comprobado con Playwright (capturas en `capturas/6.2/`, axe sin fallos en todas):
+  - registro → correo de verificación en Mailpit → dentro;
+  - recuperar la contraseña → entrar con la nueva;
+  - error de contraseña, error genérico, inglés, móvil y movimiento reducido;
+  - «Vincular» llega al proveedor (firma aceptada por Keycloak).
+- **Pendiente de Darío:**
+  - crear las apps OAuth (`docs/operaciones/proveedores-de-acceso.md`) y probar cada proveedor;
+  - comprobar la confirmación de vincular cuentas (`login-idp-link-confirm`), que sin un proveedor real no se puede
+    provocar.
+

@@ -1,13 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 
+import { hasPassword, linkedAccounts, startLink, unlinkAccount } from "../accountApi";
 import { api, type DeletionPlan, type Me } from "../api";
 import { deleteLoginAccount, uploadAvatar } from "../auth";
+import { canUnlink, sortAccounts, type LinkedAccount } from "../linkedAccounts";
 import { avatarFileError, avatarSourceLabel, deletionSummary } from "../profile";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Dialogs";
+import { ProviderLogo } from "./ProviderLogo";
 
-/** Mi perfil: la foto (subir, cambiar, quitar) y «Borrar mi cuenta». */
-export function ProfileDialog({ me, onChange, onClose }: { me: Me; onChange: (me: Me) => void; onClose: () => void }) {
+type LinkNotice = { ok: boolean; text: string } | null;
+
+/** Mi perfil: la foto (subir, cambiar, quitar), las cuentas vinculadas y «Borrar mi cuenta». */
+export function ProfileDialog({
+  me,
+  onChange,
+  onClose,
+  linkNotice = null,
+}: {
+  me: Me;
+  onChange: (me: Me) => void;
+  onClose: () => void;
+  linkNotice?: LinkNotice;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
@@ -96,6 +111,8 @@ export function ProfileDialog({ me, onChange, onClose }: { me: Me; onChange: (me
         )}
         {error && <div className="notice problem">{error}</div>}
 
+        {!me.demo && <LinkedAccounts notice={linkNotice} />}
+
         {!me.demo && (deleting ? <DeleteAccount me={me} onCancel={() => setDeleting(false)} /> : (
           <button className="ghost-button" onClick={() => setDeleting(true)}>
             Borrar mi cuenta…
@@ -164,6 +181,91 @@ function DeleteAccount({ me, onCancel }: { me: Me; onCancel: () => void }) {
           </button>
         )}
       </div>
+    </section>
+  );
+}
+
+/** Proveedores con los que puedes entrar: vincular uno nuevo o quitar uno. Solo salen los que GMS tiene activados. */
+function LinkedAccounts({ notice }: { notice: LinkNotice }) {
+  const [list, setList] = useState<LinkedAccount[] | null>(null);
+  const [password, setPassword] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () =>
+    Promise.all([linkedAccounts(), hasPassword()])
+      .then(([accounts, withPassword]) => {
+        setList(sortAccounts(accounts));
+        setPassword(withPassword);
+      })
+      .catch((e) => setError((e as Error).message));
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function link(provider: string) {
+    setBusy(provider);
+    setError(null);
+    try {
+      await startLink(provider);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(null);
+    }
+  }
+
+  async function unlink(provider: string) {
+    setBusy(provider);
+    setError(null);
+    try {
+      await unlinkAccount(provider);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (list && list.length === 0 && !notice) return null; // GMS aún no tiene proveedores activados
+  const removable = list ? canUnlink(list, password) : false;
+  return (
+    <section className="shell-linked" aria-label="Cuentas para iniciar sesión">
+      <h3>Cuentas para iniciar sesión</h3>
+      <p className="muted small">
+        Vincula otras cuentas para entrar en GMS con cualquiera de ellas.{" "}
+        {password ? "También puedes entrar con tu email y tu contraseña." : "Tu cuenta no tiene contraseña."}
+      </p>
+      {notice && <div className={`notice ${notice.ok ? "ok" : "problem"}`}>{notice.text}</div>}
+      {!list && !error && <p className="muted">Mirando tus cuentas…</p>}
+      {list && (
+        <ul>
+          {list.map((a) => (
+            <li key={a.providerAlias}>
+              <ProviderLogo provider={a.providerAlias} />
+              <span className="name">
+                <b>{a.displayName}</b>
+                <span className="muted small">{a.connected ? (a.linkedUsername ?? "Vinculada") : "Sin vincular"}</span>
+              </span>
+              {a.connected ? (
+                <button
+                  className="ghost-button"
+                  disabled={busy !== null || !removable}
+                  title={removable ? undefined : "Es tu única forma de entrar: no se puede quitar"}
+                  onClick={() => unlink(a.providerAlias)}
+                >
+                  {busy === a.providerAlias ? "Quitando…" : "Desvincular"}
+                </button>
+              ) : (
+                <button className="secondary" disabled={busy !== null} onClick={() => link(a.providerAlias)}>
+                  {busy === a.providerAlias ? "Abriendo…" : "Vincular"}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <div className="notice problem">{error}</div>}
     </section>
   );
 }

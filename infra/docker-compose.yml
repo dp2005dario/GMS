@@ -55,6 +55,8 @@ services:
       - ./keycloak/gms-realm.json:/opt/keycloak/data/import/gms-realm.json:ro
       # Clientes que se pueden añadir a un realm ya existente con keycloak/clients/sync.sh
       - ./keycloak/clients:/opt/keycloak/data/clients:ro
+      # Tema de acceso y de correo de GMS (fase 6.2, ADR 0014). En start-dev no hay caché: se ve al recargar.
+      - ./keycloak/themes/gms:/opt/keycloak/themes/gms:ro
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
@@ -64,9 +66,39 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KC_HTTP_RELATIVE_PATH: /auth
       KC_PROXY_HEADERS: xforwarded
+      # Proveedores de acceso (fase 6.2). Vacíos = desactivados: sync.sh solo enseña los que tienen id y secreto.
+      GMS_IDP_GOOGLE_ID: ${GMS_IDP_GOOGLE_ID:-}
+      GMS_IDP_GOOGLE_SECRET: ${GMS_IDP_GOOGLE_SECRET:-}
+      GMS_IDP_GITHUB_ID: ${GMS_IDP_GITHUB_ID:-}
+      GMS_IDP_GITHUB_SECRET: ${GMS_IDP_GITHUB_SECRET:-}
+      GMS_IDP_MICROSOFT_ID: ${GMS_IDP_MICROSOFT_ID:-}
+      GMS_IDP_MICROSOFT_SECRET: ${GMS_IDP_MICROSOFT_SECRET:-}
+      GMS_IDP_DISCORD_ID: ${GMS_IDP_DISCORD_ID:-}
+      GMS_IDP_DISCORD_SECRET: ${GMS_IDP_DISCORD_SECRET:-}
+      GMS_IDP_GITLAB_ID: ${GMS_IDP_GITLAB_ID:-}
+      GMS_IDP_GITLAB_SECRET: ${GMS_IDP_GITLAB_SECRET:-}
+      # Correo: por defecto el buzón local (Mailpit). Para correo real, un SMTP gratuito en infra/.env.
+      GMS_SMTP_HOST: ${GMS_SMTP_HOST:-mail}
+      GMS_SMTP_PORT: ${GMS_SMTP_PORT:-1025}
+      GMS_SMTP_FROM: ${GMS_SMTP_FROM:-no-responder@gms.local}
+      GMS_SMTP_USER: ${GMS_SMTP_USER:-}
+      GMS_SMTP_PASSWORD: ${GMS_SMTP_PASSWORD:-}
+      GMS_SMTP_STARTTLS: ${GMS_SMTP_STARTTLS:-false}
     depends_on:
       postgres:
         condition: service_healthy
+      mail:
+        condition: service_started
+
+  # Buzón de pruebas: recoge todos los correos de Keycloak (verificar el email, recuperar la contraseña…) sin
+  # mandarlos fuera. Bandeja en http://localhost:8025, solo desde tu PC.
+  mail:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: 500
+    ports:
+      - "127.0.0.1:8025:8025"
 
   api:
     build: ../services/api
