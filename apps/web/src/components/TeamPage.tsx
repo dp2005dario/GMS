@@ -17,6 +17,7 @@ import {
   type Member,
   type Role,
 } from "../team";
+import { can } from "../permissions";
 import { teamApi } from "../teamApi";
 import { Modal } from "./Dialogs";
 import { CopyIcon, PlusIcon } from "./Icons";
@@ -42,7 +43,8 @@ const INVITATION_STATUS: Record<Invitation["status"], { label: string; tone: str
 /** Equipo del estudio: miembros y pases, invitaciones por enlace, matriz de permisos y crónica. */
 export function TeamPage({ studio, games, refreshKey, notify }: Props) {
   const role = studio.role as Role | null;
-  const lead = role === "owner" || role === "admin";
+  const allowed = can(studio, "team.view");
+  const lead = can(studio, "team.invite");
   const [tab, setTab] = useState<Tab>("members");
   const [matrix, setMatrix] = useState<Matrix | null>(null);
   const [members, setMembers] = useState<Member[] | null>(null);
@@ -56,6 +58,7 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
     teamApi.permissions().then(setMatrix).catch(() => undefined);
   }, []);
   useEffect(() => {
+    if (!allowed) return;
     let alive = true;
     teamApi
       .members(studio.id)
@@ -65,7 +68,7 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
     return () => {
       alive = false;
     };
-  }, [studio.id, lead, refreshKey]);
+  }, [studio.id, allowed, lead, refreshKey]);
 
   const roleLabel = (r: string) => matrix?.roles.find((x) => x.key === r)?.label ?? r;
   const pending = (invitations ?? []).filter((i) => i.status === "pending").length;
@@ -96,6 +99,8 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
       notify("problem", (e as Error).message);
     }
   }
+
+  if (!allowed) return <NoTeamAccess studio={studio} games={games} />;
 
   return (
     <section className="panel team">
@@ -169,12 +174,12 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
                     </td>
                     <td className="muted">{relativeTime(m.joined_at)}</td>
                     <td className="actions row-actions">
-                      {canEdit(role, m) && (
+                      {can(studio, "team.manage") && canEdit(role, m) && (
                         <button className="ghost-button" onClick={() => setEditing(m)}>
                           Cambiar
                         </button>
                       )}
-                      {(canEdit(role, m) || m.you) && (
+                      {((can(studio, "team.manage") && canEdit(role, m)) || m.you) && (
                         <button className="ghost-button remove" onClick={() => remove(m)}>
                           {m.you ? "Salir" : "Quitar"}
                         </button>
@@ -254,7 +259,9 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
       )}
 
       {tab === "matrix" && matrix && <PermissionMatrix matrix={matrix} mine={role} limited={Boolean(studio.game_ids)} />}
-      {tab === "chronicle" && <Chronicle studio={studio} members={members ?? []} lead={lead} refreshKey={refreshKey} />}
+      {tab === "chronicle" && (
+        <Chronicle studio={studio} members={members ?? []} verify={can(studio, "audit.verify")} refreshKey={refreshKey} />
+      )}
 
       {inviting && matrix && (
         <InviteDialog
@@ -287,6 +294,31 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
           }}
         />
       )}
+    </section>
+  );
+}
+
+/** Para quien entra en /equipo sin permiso (un pase de freelance): qué tiene y a quién pedir lo demás. */
+function NoTeamAccess({ studio, games }: { studio: Studio; games: Game[] }) {
+  const until = accessLabel(studio.access_until ?? null);
+  return (
+    <section className="panel">
+      <div className="empty team-locked">
+        <h1>El equipo de {studio.name} no forma parte de tu acceso</h1>
+        <p>
+          {studio.game_ids
+            ? `Tienes un pase de freelance para ${games.map((g) => g.name).join(", ") || "algunos juegos"}${until ? ` (${until})` : ""}: `
+            : "Tu rol no incluye ver el equipo: "}
+          puedes trabajar en sus builds, despliegues, LiveOps, QA y assets según tu rol, pero el equipo, las invitaciones
+          y la crónica del estudio los llevan sus propietarios y administradores.
+        </p>
+        <p>Si necesitas algo de eso, pídeselo a quien te invitó.</p>
+        {games[0] && (
+          <a className="primary" href={`/${studio.slug}/${games[0].slug}`}>
+            Volver a {games.length === 1 ? games[0].name : "tus juegos"}
+          </a>
+        )}
+      </div>
     </section>
   );
 }
@@ -367,12 +399,12 @@ function GroupRows({
 function Chronicle({
   studio,
   members,
-  lead,
+  verify: canVerify,
   refreshKey,
 }: {
   studio: Studio;
   members: Member[];
-  lead: boolean;
+  verify: boolean;
   refreshKey: number;
 }) {
   const [prefix, setPrefix] = useState("");
@@ -429,7 +461,7 @@ function Chronicle({
             </option>
           ))}
         </select>
-        {lead && (
+        {canVerify && (
           <button className="secondary" onClick={verify} disabled={chain === "checking"}>
             {chain === "checking" ? "Verificando…" : "Verificar la cadena"}
           </button>

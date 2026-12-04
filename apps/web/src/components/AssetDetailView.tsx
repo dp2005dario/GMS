@@ -3,9 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Studio } from "../api";
 import { assetsApi } from "../assetsApi";
 import {
-  APPROVERS,
   change,
-  COMMENTERS,
   count,
   KINDS,
   LIGHT,
@@ -13,7 +11,6 @@ import {
   nonCommercial,
   REVIEW,
   seconds,
-  UPLOADERS,
   type Anchor,
   type AssetDetail,
   type AssetStats,
@@ -27,6 +24,7 @@ import { humanBytes, relativeTime } from "../format";
 import { PLATFORM_ORDER, PLATFORMS, type Platform } from "../platforms";
 import AssetViewer, { type ViewerHandle, type ViewerInfo } from "./AssetViewer";
 import { PlatformLogo } from "./PlatformLogo";
+import { can } from "../permissions";
 
 type Notify = (tone: "stable" | "problem" | "info" | "growing", text: string) => void;
 type Props = {
@@ -82,7 +80,6 @@ export default function AssetDetailView({ studio, slug, refreshKey, onBack, onOp
   const variants = new Map(version?.variants.map((v) => [v.platform, v]) ?? []);
   const variant = view ? variants.get(view) : undefined;
   const isCurrent = version?.number === asset.current_version;
-  const role = studio.role ?? "";
 
   const lookFrom = (review: Review) => {
     const a = review.anchor;
@@ -215,7 +212,7 @@ export default function AssetDetailView({ studio, slug, refreshKey, onBack, onOp
           <Reviews
             asset={asset}
             studioId={studio.id}
-            role={role}
+            permissions={studio}
             viewer={viewer}
             onLookFrom={lookFrom}
             onChanged={load}
@@ -471,7 +468,7 @@ function Versions({ asset, selected, onSelect }: { asset: AssetDetail; selected:
 function Reviews({
   asset,
   studioId,
-  role,
+  permissions,
   viewer,
   onLookFrom,
   onChanged,
@@ -479,7 +476,7 @@ function Reviews({
 }: {
   asset: AssetDetail;
   studioId: string;
-  role: string;
+  permissions: Pick<Studio, "permissions">;
   viewer: RefObject<ViewerHandle | null>;
   onLookFrom: (r: Review) => void;
   onChanged: () => void;
@@ -488,9 +485,9 @@ function Reviews({
   const [body, setBody] = useState("");
   const [anchored, setAnchored] = useState(true);
   const [busy, setBusy] = useState(false);
-  const canComment = COMMENTERS.includes(role);
-  const canApprove = APPROVERS.includes(role);
-  const canSubmit = UPLOADERS.includes(role);
+  const canComment = can(permissions, "assets.comment");
+  const canApprove = can(permissions, "assets.approve");
+  const canSubmit = can(permissions, "assets.upload");
 
   const send = async (to_status?: ReviewStatus) => {
     if (!body.trim() && !to_status) return;

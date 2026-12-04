@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { Game, Studio } from "../api";
 import { MoreIcon } from "./Icons";
 import { PlatformLogo } from "./PlatformLogo";
+import { can } from "../permissions";
 
 export type GameTab = "builds" | "deploys" | "liveops" | "qa" | "telemetry" | "assets";
 
@@ -22,7 +23,7 @@ export function GameView({
   children: ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
-  const canManage = studio.role === "owner" || studio.role === "admin";
+  const canManage = can(studio, "games.manage");
   const base = `/${studio.slug}/${game.slug}`;
   return (
     <section className="panel">

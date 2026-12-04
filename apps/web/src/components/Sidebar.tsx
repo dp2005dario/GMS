@@ -8,13 +8,16 @@ type Props = {
   online: boolean | null;
   adding: boolean;
   onSelect: (game: Game) => void;
-  onNewGame: () => void;
+  /** Sin ella no hay «Conectar juego» (quien no puede crear juegos no ve el botón). */
+  onNewGame?: () => void;
   onSettings: () => void;
   onTeam: () => void;
   teamActive: boolean;
+  /** Solo quien puede ver el equipo tiene el botón (un pase de freelance no). */
+  canTeam: boolean;
 };
 
-export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame, onSettings, onTeam, teamActive }: Props) {
+export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame, onSettings, onTeam, teamActive, canTeam }: Props) {
   return (
     <nav className="sidebar" aria-label="Juegos">
       <div className="sidebar-games">
@@ -34,12 +37,14 @@ export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame
             </button>
           );
         })}
-        <button className={`game-tile add ${adding ? "active" : ""}`} onClick={onNewGame} title="Conectar juego">
-          <span className="game-icon">
-            <PlusIcon />
-          </span>
-          <span className="game-label">Conectar juego</span>
-        </button>
+        {onNewGame && (
+          <button className={`game-tile add ${adding ? "active" : ""}`} onClick={onNewGame} title="Conectar juego">
+            <span className="game-icon">
+              <PlusIcon />
+            </span>
+            <span className="game-label">Conectar juego</span>
+          </button>
+        )}
       </div>
 
       <div className="sidebar-bottom">
@@ -50,14 +55,16 @@ export function Sidebar({ games, selectedId, online, adding, onSelect, onNewGame
             {online === null ? "…" : online ? "Online" : "Sin conexión"}
           </span>
         </div>
-        <button
-          className={`icon-button ${teamActive ? "active" : ""}`}
-          aria-label="Equipo"
-          title="Equipo, invitaciones y permisos"
-          onClick={onTeam}
-        >
-          <TeamIcon />
-        </button>
+        {canTeam && (
+          <button
+            className={`icon-button ${teamActive ? "active" : ""}`}
+            aria-label="Equipo"
+            title="Equipo, invitaciones y permisos"
+            onClick={onTeam}
+          >
+            <TeamIcon />
+          </button>
+        )}
         <button className="icon-button" aria-label="Ajustes del estudio" title="Ajustes del estudio" onClick={onSettings}>
           <GearIcon />
         </button>

@@ -14,7 +14,7 @@ from app.db import get_session, get_sessionmaker, set_context
 from app.ids import uuid7
 from app.models import AuditEntry, Game, Membership, Studio, User
 from app.routers.team import visible_to_pass
-from app.schemas import AuditEntryOut, ChainVerification, StudioCreate, StudioOut, StudioUpdate, slugify
+from app.schemas import AuditEntryOut, ChainVerification, StudioCreate, StudioOut, StudioUpdate, slugify, studio_out
 
 router = APIRouter(prefix="/v1/studios", tags=["Estudios"])
 
@@ -47,7 +47,7 @@ async def create_studio(
         data={"name": body.name, "slug": slug},
     )
     await session.refresh(studio)
-    return StudioOut.model_validate(studio).model_copy(update={"role": "owner"})
+    return studio_out(studio, "owner")
 
 
 @router.get("", response_model=list[StudioOut])
@@ -63,13 +63,7 @@ async def list_my_studios(
         .where(Membership.user_id == user.id)
         .order_by(Studio.created_at)
     )
-    return [
-        StudioOut.model_validate(s).model_copy(
-            update={"role": m.role, "access_until": m.expires_at, "game_ids": m.game_ids}
-        )
-        for s, m in rows
-        if active(m)
-    ]
+    return [studio_out(s, m.role, m.game_ids, m.expires_at) for s, m in rows if active(m)]
 
 
 @router.patch("/{studio_id}", response_model=StudioOut)
@@ -88,7 +82,7 @@ async def update_studio(
         changes["slug"] = {"from": studio.slug, "to": body.slug}
         studio.slug = body.slug
     if not changes:
-        return StudioOut.model_validate(studio).model_copy(update={"role": membership.role})
+        return studio_out(studio, membership.role, membership.game_ids, membership.expires_at)
     try:
         await session.flush()
     except IntegrityError:
@@ -102,7 +96,7 @@ async def update_studio(
         resource_id=studio.id,
         data=changes,
     )
-    return StudioOut.model_validate(studio).model_copy(update={"role": membership.role})
+    return studio_out(studio, membership.role, membership.game_ids, membership.expires_at)
 
 
 @router.get("/{studio_id}/audit", response_model=list[AuditEntryOut])

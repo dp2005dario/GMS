@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, type Game, type Studio } from "../api";
+import { can } from "../permissions";
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -66,7 +67,7 @@ export function StudioSettings({
   const [archived, setArchived] = useState<Game[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const canEdit = studio.role === "owner" || studio.role === "admin";
+  const canEdit = can(studio, "studio.edit");
 
   useEffect(() => {
     api.games(studio.id, true).then((games) => setArchived(games.filter((g) => g.archived_at)));

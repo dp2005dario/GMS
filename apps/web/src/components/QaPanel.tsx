@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, type BugReport, type Game, type Studio } from "../api";
 import { relativeTime } from "../format";
 import { CopyIcon } from "./Icons";
+import { can } from "../permissions";
 
 const SEVERITY: Record<BugReport["severity"], string> = { low: "Baja", medium: "Media", high: "Alta", critical: "Crítica" };
 const STATUS: Record<BugReport["status"], string> = { open: "Abierto", resolved: "Resuelto", wont_fix: "No se arreglará" };
@@ -11,7 +12,6 @@ const FILTERS = [
   { id: "resolved", label: "Resueltos" },
   { id: "all", label: "Todos" },
 ] as const;
-const TRIAGERS = ["owner", "admin", "developer", "qa"];
 
 type Props = {
   studio: Studio;
@@ -68,7 +68,7 @@ export function QaPanel({ studio, game, refreshKey, selected, onSelect, notify }
     }
   };
 
-  const canTriage = TRIAGERS.includes(studio.role ?? "");
+  const canTriage = can(studio, "qa.triage");
   return (
     <div className="qa">
       <div className="qa-list">

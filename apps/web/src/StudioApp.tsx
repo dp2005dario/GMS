@@ -19,6 +19,7 @@ import { QaPanel } from "./components/QaPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { Toasts, useToasts } from "./components/Toasts";
 import { useStudioEvents } from "./events";
+import { can } from "./permissions";
 import { PLATFORMS, type Platform } from "./platforms";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar, type Env } from "./components/Topbar";
@@ -196,9 +197,13 @@ function Studio() {
   const commands = useMemo<Command[]>(
     () => [
       ...(games ?? []).map((g) => ({ id: g.id, label: g.name, hint: "Juego", run: () => openGame(g) })),
-      { id: "new-game", label: "Conectar juego", hint: "Acción", run: () => setNewGame(true) },
+      ...(can(studio, "games.manage")
+        ? [{ id: "new-game", label: "Conectar juego", hint: "Acción", run: () => setNewGame(true) }]
+        : []),
       { id: "settings", label: "Ajustes del estudio", hint: "Acción", run: () => setSettings(true) },
-      { id: "team", label: "Equipo, invitaciones y permisos", hint: "Estudio", run: () => navigate(`/${studio?.slug}/equipo`) },
+      ...(can(studio, "team.view")
+        ? [{ id: "team", label: "Equipo, invitaciones y permisos", hint: "Estudio", run: () => navigate(`/${studio?.slug}/equipo`) }]
+        : []),
       ...(["dev", "qa", "prod"] as Env[]).map((e) => ({
         id: `env-${e}`,
         label: `Cambiar a ${e}`,
@@ -207,7 +212,7 @@ function Studio() {
       })),
       { id: "logout", label: "Cerrar sesión", hint: "Cuenta", run: () => logout() },
     ],
-    [games, openGame, navigate, studio?.slug],
+    [games, openGame, navigate, studio],
   );
 
   let content;
@@ -215,6 +220,13 @@ function Studio() {
   else if (!studio) content = <CreateStudio onCreated={(s) => (setStudios([...studios, s]), navigate(`/${s.slug}`))} />;
   else if (teamPage)
     content = <TeamPage studio={studio} games={games ?? []} refreshKey={teamVersion} notify={push} />;
+  else if (!can(studio, "games.manage") && games && games.length === 0)
+    content = (
+      <div className="empty">
+        <h2>Aún no tienes ningún juego de {studio.name}</h2>
+        <p>Tu acceso no incluye conectar juegos. Pide a quien te invitó que te dé acceso al juego en el que vas a trabajar.</p>
+      </div>
+    );
   else if (newGame || (games && games.length === 0))
     content = (
       <CreateGame
@@ -283,12 +295,13 @@ function Studio() {
         games={games ?? []}
         selectedId={newGame || teamPage ? null : (game?.id ?? null)}
         online={online}
-        adding={newGame || (games !== null && games.length === 0)}
+        adding={can(studio, "games.manage") && (newGame || (games !== null && games.length === 0))}
         onSelect={(g) => (setNewGame(false), openGame(g))}
-        onNewGame={() => setNewGame(true)}
+        onNewGame={can(studio, "games.manage") ? () => setNewGame(true) : undefined}
         onSettings={() => setSettings(true)}
         onTeam={() => (setNewGame(false), navigate(`/${studio?.slug}/equipo`))}
         teamActive={teamPage}
+        canTeam={can(studio, "team.view")}
       />
       <main className="stage">{content}</main>
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}

@@ -335,3 +335,18 @@ def test_the_demo_shows_a_living_team_that_visitors_cannot_break(client):
 def test_a_game_cannot_take_the_team_page_address(client, studio):
     game = create_game(client, studio["owner"], studio["id"], name="Equipo").json()
     assert game["slug"] == "equipo-juego"
+
+
+def test_each_studio_says_what_you_can_do_so_the_web_does_not_offer_a_wall(client, studio):
+    """Un freelance no ve «Equipo»: la lista de estudios trae sus permisos, sacados de la misma matriz."""
+    mine = next(s for s in client.get("/v1/studios", headers=studio["owner"]).json() if s["id"] == studio["id"])
+    assert {"team.view", "team.invite", "audit.verify"} <= set(mine["permissions"])
+
+    noe = user(f"noe-{studio['tag']}")
+    joined = join(client, noe, studio["id"], studio["owner"], role="developer", game_ids=[studio["a"]["id"]])
+    assert "team.view" not in joined["permissions"]
+    theirs = next(s for s in client.get("/v1/studios", headers=noe).json() if s["id"] == studio["id"])
+    assert "builds.upload" in theirs["permissions"]
+    assert not {"team.view", "audit.view", "games.manage"} & set(theirs["permissions"])
+    # Y lo que dice es lo que la API cumple
+    assert client.get(f"/v1/studios/{studio['id']}/members", headers=noe).status_code == 403

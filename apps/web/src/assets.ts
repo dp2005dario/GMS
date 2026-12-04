@@ -132,9 +132,6 @@ export const REVIEW: Record<ReviewStatus, string> = {
   changes_requested: "Cambios pedidos",
 };
 export const LIGHT: Record<Light, string> = { green: "Cabe", amber: "Al límite", red: "Se pasa" };
-export const UPLOADERS = ["owner", "admin", "developer", "artist"];
-export const APPROVERS = ["owner", "admin"];
-export const COMMENTERS = [...UPLOADERS, "qa"];
 
 export function assetQuery(filters: AssetFilters, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams(extra);

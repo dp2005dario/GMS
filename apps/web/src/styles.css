@@ -904,3 +904,6 @@ a.secondary.big { color: var(--text-2); }
 }
 /* El violeta de marca (#8b7bff) con texto blanco da 3,3:1; en la portada, uno más oscuro llega a AA (4,9:1) */
 .landing .primary { background: #6a58f0; }
+.team-locked { max-width: 640px; margin: 40px auto; }
+.team-locked p { color: var(--text-2); }
+.team-locked a.primary { text-decoration: none; margin-top: 6px; }

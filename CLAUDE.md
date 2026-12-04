@@ -46,7 +46,9 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   por transacción; las tareas de sistema usan el propietario. Crónica (auditoría) encadenada con hashes;
   eventos con **outbox** → Redis Streams `gms:events` → SSE a la web.
   **Permisos**: `require("clave")` de `app/permissions.py` (la misma tabla que sirve `GET /v1/permissions` a la web);
-  no listas de roles sueltas. RLS: `gms_access()` (membresía activa y no caducada si hay `app.user_id`) y
+  no listas de roles sueltas. Cada estudio de `GET /v1/studios` trae `permissions` (las claves que tienes ahí, ya con
+  el límite de los pases) y la web pregunta con `can(studio, "clave")` (`apps/web/src/permissions.ts`): nunca
+  `studio.role === …`. Lo que no puedes hacer no se enseña (botón oculto o mensaje claro), en vez de chocar con un 403. RLS: `gms_access()` (membresía activa y no caducada si hay `app.user_id`) y
   `gms_games()` (juegos del pase) dentro de cada política, siempre como `(SELECT …)` para que sean InitPlan.
   Tareas de fondo en el `lifespan` de `app/main.py`: publicador de eventos, demo, controlador de despliegues.
 - **Trazas** (`app/tracing.py`, `services/ingest/internal/tracing`): Caddy abre la traza (`tracing` en el Caddyfile) y

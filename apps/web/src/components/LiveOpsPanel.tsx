@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type ConfigValues, type ConfigVersion, type EnvironmentConfig, type Game, type Me, type Parameter, type Studio } from "../api";
 import { relativeTime } from "../format";
 import { TEMPLATES, approvalReasons, inCorridor, stepFor } from "../liveops";
+import { can } from "../permissions";
 
 type Props = {
   studio: Studio;
@@ -21,8 +22,9 @@ export function LiveOpsPanel({ studio, game, env, me, refreshKey, notify }: Prop
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
-  const canManage = studio.role === "owner" || studio.role === "admin";
-  const canOperate = canManage || studio.role === "developer";
+  const canManage = can(studio, "liveops.approve");
+  const canOperate = can(studio, "liveops.change");
+  const canKeys = can(studio, "liveops.keys");
 
   const load = useCallback(async () => {
     const [c, h] = await Promise.all([
@@ -47,7 +49,7 @@ export function LiveOpsPanel({ studio, game, env, me, refreshKey, notify }: Prop
     const storageKey = `gms.preview.${game.id}.${env}`;
     const stored = safeSession(() => sessionStorage.getItem(storageKey));
     if (stored) return setPreviewKey(stored);
-    if (!canManage) return setPreviewKey(null);
+    if (!canKeys) return setPreviewKey(null);
     api
       .createKey(studio.id, game.id, env, "Vista previa del panel")
       .then(({ key }) => {
@@ -55,7 +57,7 @@ export function LiveOpsPanel({ studio, game, env, me, refreshKey, notify }: Prop
         setPreviewKey(key);
       })
       .catch(() => setPreviewKey(null));
-  }, [studio.id, game.id, env, canManage]);
+  }, [studio.id, game.id, env, canKeys]);
 
   const values = config?.values ?? {};
   const edited = useMemo(() => Object.fromEntries(Object.entries(draft).filter(([k, v]) => values[k] !== v)), [draft, values]);

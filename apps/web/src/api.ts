@@ -9,6 +9,8 @@ export type Studio = {
   /** Si es un pase de freelance: hasta cuándo y para qué juegos (null = sin límite). */
   access_until?: string | null;
   game_ids?: string[] | null;
+  /** Lo que puedes hacer aquí (claves de permiso); ver permissions.ts. */
+  permissions?: string[];
 };
 export type Environment = { id: string; name: "dev" | "qa" | "prod" };
 export type Game = {

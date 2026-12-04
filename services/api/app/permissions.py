@@ -87,6 +87,11 @@ def allowed(key: str, role: str, *, limited: bool = False) -> bool:
     return role in permission.roles and (permission.for_passes or not limited)
 
 
+def granted(role: str, *, limited: bool = False) -> list[str]:
+    """Las claves de permiso que tiene este rol (la web oculta lo demás en vez de dejar que choque con un 403)."""
+    return [p.key for p in PERMISSIONS if allowed(p.key, role, limited=limited)]
+
+
 def matrix() -> dict:
     return {
         "roles": [{"key": r, "label": ROLE_INFO[r][0], "description": ROLE_INFO[r][1]} for r in ROLES],

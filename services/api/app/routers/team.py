@@ -21,7 +21,7 @@ from app.db import get_session, set_context
 from app.demo import DEMO_SLUG, VISITOR_SUB
 from app.models import ROLES, Game, Invitation, Membership, Studio, User
 from app.permissions import PASS_ROLES, ROLE_INFO, matrix
-from app.schemas import StudioOut
+from app.schemas import StudioOut, studio_out
 
 router = APIRouter(tags=["Equipo"])
 TOKEN_PREFIX = "gmsinv_"
@@ -562,4 +562,4 @@ async def accept_invitation(
             "access_until": inv.access_until.isoformat() if inv.access_until else None,
         },
     )
-    return StudioOut.model_validate(studio).model_copy(update={"role": inv.role})
+    return studio_out(studio, inv.role, inv.game_ids, inv.access_until)

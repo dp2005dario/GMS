@@ -1,10 +1,12 @@
 import re
 import unicodedata
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.permissions import granted
 
 Platform = Literal["steam", "playstation", "switch", "web"]
 Engine = Literal["unity", "unreal", "godot", "web", "custom"]
@@ -45,6 +47,20 @@ class StudioOut(BaseModel):
     # Si es un pase: hasta cuándo y para qué juegos (None = sin límite)
     access_until: datetime | None = None
     game_ids: list[UUID] | None = None
+    # Lo que puedes hacer aquí (claves de app/permissions.py), calculado con la misma tabla que aplica la API
+    permissions: list[str] = []
+
+
+def studio_out(studio: Any, role: str, game_ids: list | None = None, access_until: datetime | None = None) -> StudioOut:
+    """El estudio visto por un miembro: su rol, su pase (si lo es) y sus permisos."""
+    return StudioOut.model_validate(studio).model_copy(
+        update={
+            "role": role,
+            "access_until": access_until,
+            "game_ids": game_ids,
+            "permissions": granted(role, limited=game_ids is not None),
+        }
+    )
 
 
 class GameCreate(BaseModel):

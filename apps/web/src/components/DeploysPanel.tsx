@@ -13,6 +13,7 @@ import {
 import { relativeTime } from "../format";
 import type { Platform } from "../platforms";
 import { PlatformLogo } from "./PlatformLogo";
+import { can } from "../permissions";
 
 const PRESETS = [
   { id: "normal", label: "Normal · 10 → 50 → 100 %", stages: [10, 50, 100] },
@@ -32,7 +33,6 @@ const STATUS: Record<Rollout["status"], string> = {
   rolled_back: "Revertido",
   cancelled: "Cancelado",
 };
-const OPERATORS = ["owner", "admin", "developer"];
 
 type Props = {
   studio: Studio;
@@ -77,7 +77,7 @@ export function DeploysPanel({ studio, game, env, refreshKey, notify }: Props) {
     }
   };
 
-  const canOperate = OPERATORS.includes(studio.role ?? "");
+  const canOperate = can(studio, "deploys.operate");
   if (error) return <p className="status problem">{error}</p>;
   if (!data) return <p className="muted">Cargando despliegues…</p>;
   return (
@@ -275,7 +275,7 @@ function RolloutView({
                 Reanudar
               </button>
             )}
-            {["owner", "admin"].includes(studio.role ?? "") && (
+            {can(studio, "deploys.promote") && (
               <button className="ghost-button" onClick={() => onAction(rollout, "promote")}>
                 {last ? "Completar ya" : "Siguiente etapa ya"}
               </button>
