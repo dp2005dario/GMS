@@ -23,7 +23,7 @@ import redis.asyncio as redis
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app import audit
+from app import audit, tracing
 from app.models import Build, Environment, Release, Rollout, RolloutCheck
 
 log = logging.getLogger("gms.deploys")
@@ -268,7 +268,20 @@ async def tick(maker: async_sessionmaker[AsyncSession], client: redis.Redis) -> 
             return 0
         rollouts = list(await session.scalars(select(Rollout).where(Rollout.status == "running")))
         for rollout in rollouts:
-            await session.execute(text("SELECT set_config('app.studio_id', :s, true)"), {"s": str(rollout.studio_id)})
-            entry = await check(session, client, rollout)
+            # Un tramo raíz por revisión: en Jaeger se ve cada decisión del controlador con sus consultas
+            with tracing.tracer.start_as_current_span(
+                "despliegues.revisar",
+                attributes={
+                    "gms.studio_id": str(rollout.studio_id),
+                    "gms.rollout_id": str(rollout.id),
+                    "gms.rollout.percent": rollout.percent,
+                },
+            ) as span:
+                await session.execute(
+                    text("SELECT set_config('app.studio_id', :s, true)"), {"s": str(rollout.studio_id)}
+                )
+                entry = await check(session, client, rollout)
+                span.set_attribute("gms.rollout.verdict", entry.verdict)
+                span.set_attribute("gms.rollout.action", entry.action)
             actions += entry.action != "none"
     return actions

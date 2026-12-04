@@ -17,12 +17,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/extra/redisotel/v9"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/dp2005dario/GMS/services/ingest/internal/agg"
 	"github.com/dp2005dario/GMS/services/ingest/internal/ingest"
 	"github.com/dp2005dario/GMS/services/ingest/internal/keys"
+	"github.com/dp2005dario/GMS/services/ingest/internal/tracing"
 )
 
 func main() {
@@ -44,14 +48,32 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	shutdownTracing, err := tracing.Setup(ctx, "gms-ingest")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTracing(c)
+	}()
+
 	ropts, err := redis.ParseURL(env("REDIS_URL", "redis://localhost:6379/0"))
 	if err != nil {
 		return err
 	}
 	rdb := redis.NewClient(ropts)
 	defer rdb.Close()
+	if err := redisotel.InstrumentTracing(rdb); err != nil {
+		return err
+	}
 
-	pool, err := pgxpool.New(ctx, env("APP_DATABASE_URL", "postgres://gms_app:gms_app@localhost:5432/gms"))
+	pgconf, err := pgxpool.ParseConfig(env("APP_DATABASE_URL", "postgres://gms_app:gms_app@localhost:5432/gms"))
+	if err != nil {
+		return err
+	}
+	pgconf.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithDisableAcquireTracer())
+	pool, err := pgxpool.NewWithConfig(ctx, pgconf)
 	if err != nil {
 		return err
 	}
@@ -86,7 +108,7 @@ func run(log *slog.Logger) error {
 
 	server := &http.Server{
 		Addr:              ":" + env("PORT", "8081"),
-		Handler:           mux,
+		Handler:           traced(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -112,4 +134,13 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	return nil
+}
+
+// traced continúa la traza que abre Caddy (cabecera traceparent). /health y /metrics no se trazan:
+// los consultan las comprobaciones cada pocos segundos y solo harían ruido.
+func traced(h http.Handler) http.Handler {
+	return otelhttp.NewHandler(h, "ingest",
+		otelhttp.WithFilter(func(r *http.Request) bool { return r.URL.Path == "/v1/events" }),
+		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method + " /v1/events" }),
+	)
 }

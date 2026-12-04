@@ -87,11 +87,16 @@ services:
       STORAGE_PUBLIC_URL: http://localhost:9000
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      # Trazas → Jaeger (OTLP por HTTP). GMS_TRACE_RATIO: parte de las trazas nuevas que se guardan (1 = todas)
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      GMS_TRACE_RATIO: ${GMS_TRACE_RATIO:-1}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      jaeger:
+        condition: service_started
 
   # Telemetría (Go): recibe eventos de los juegos y los agrega por minuto en Redis
   ingest:
@@ -101,6 +106,9 @@ services:
       APP_DATABASE_URL: postgresql://gms_app:${APP_DB_PASSWORD}@postgres:5432/gms
       REDIS_URL: redis://redis:6379/0
       RATE_PER_KEY: "2000"
+      # Trazas → Jaeger (OTLP por HTTP). GMS_TRACE_RATIO: parte de las trazas nuevas que se guardan (1 = todas)
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      GMS_TRACE_RATIO: ${GMS_TRACE_RATIO:-1}
     depends_on:
       postgres:
         condition: service_healthy
@@ -122,6 +130,9 @@ services:
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
       WHISPER_MODEL: small
+      # Trazas → Jaeger (OTLP por HTTP). GMS_TRACE_RATIO: parte de las trazas nuevas que se guardan (1 = todas)
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      GMS_TRACE_RATIO: ${GMS_TRACE_RATIO:-1}
     volumes:
       - whispermodels:/models
     depends_on:
@@ -168,6 +179,15 @@ services:
       api:
         condition: service_started # la API aplica la migración que crea el rol gms_backup
 
+  # Trazas distribuidas: Caddy abre cada traza y la API, la ingesta y el worker de IA la continúan.
+  # Interfaz en http://localhost:16686. Guarda en memoria las últimas 100 000 trazas (se pierden al
+  # reiniciar): para depurar en local basta; en producción iría a un almacenamiento persistente.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:16686:16686" # interfaz web, solo accesible desde tu PC
+
   web:
     build:
       context: ..
@@ -179,9 +199,17 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8090:80" # para probar en local: http://localhost:8090
+    environment:
+      # Caddy es el primer tramo de cada traza: decide si se guarda y lo pasa con «traceparent»
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_SERVICE_NAME: gms-caddy
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: ${GMS_TRACE_RATIO:-1}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
+      - jaeger
       - api
       - ingest
       - keycloak

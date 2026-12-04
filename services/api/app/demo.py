@@ -28,7 +28,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app import audit, deploys
+from app import audit, deploys, tracing
 from app.config import settings
 from app.db import sa_url, set_context
 from app.ids import uuid7
@@ -580,9 +580,10 @@ async def ensure_seeded(force: bool = False) -> None:
         # También si las repeticiones de ejemplo cambiaron (nueva versión de la física de las demos).
         if created and not force and created >= last_reset_boundary() and await _replays_current(session):
             return
-        await reset(session)
-        await session.flush()
-        await seed(session)
+        with tracing.tracer.start_as_current_span("demo.restablecer", attributes={"gms.demo.forced": force}):
+            await reset(session)
+            await session.flush()
+            await seed(session)
     log.info("Estudio de demo listo")
 
 

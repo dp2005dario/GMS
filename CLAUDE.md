@@ -31,7 +31,7 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 3 · QA: bugs con repetición exacta y nota de voz (Whisper local), `gms reproduce`; telemetría en Go; k6 | ✅ |
 | 4 · Despliegues graduales con reversión automática (pruebas estadísticas) | ✅ |
 | 4 · Copias de seguridad: pg_dump cifrado con age, comprobadas restaurándolas, retención, réplica Azure opcional (ADR 0010) | ✅ |
-| 4 · Pendiente: **trazas OpenTelemetry + Jaeger** | ⏳ |
+| 4 · Trazas distribuidas: OpenTelemetry → Jaeger, de Caddy a cada consulta, también a través de la outbox (ADR 0011) | ✅ |
 | 5 · Assets (glTF-Transform, CLIP, presupuesto por plataforma), equipo/invitaciones/permisos, portada (landing) | ⚪ |
 | 6 · Las 10 pantallas idénticas a las imágenes asentadas + tema de Keycloak en estilo GMS y en español | ⚪ |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
@@ -43,6 +43,11 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   por transacción; las tareas de sistema usan el propietario. Crónica (auditoría) encadenada con hashes;
   eventos con **outbox** → Redis Streams `gms:events` → SSE a la web.
   Tareas de fondo en el `lifespan` de `app/main.py`: publicador de eventos, demo, controlador de despliegues.
+- **Trazas** (`app/tracing.py`, `services/ingest/internal/tracing`): Caddy abre la traza (`tracing` en el Caddyfile) y
+  decide el muestreo (`GMS_TRACE_RATIO`); API, ingesta y worker de IA la continúan con `traceparent`. El muestreador
+  `SkipOrphanClients` descarta consultas sueltas de las tareas de fondo: una tarea nueva que quiera verse en Jaeger
+  abre su tramo raíz (`tracing.tracer.start_as_current_span`). La outbox guarda el `traceparent` (migración 0009) y el
+  publicador cuelga de él. La API devuelve `X-Trace-Id` (solo si la traza se guarda). Jaeger v2 guarda en memoria.
 - `services/api/app/workers/transcribe.py` — worker de IA (imagen `Dockerfile.ai`, faster-whisper `small`).
   La cola es la tabla `bug_reports` con `FOR UPDATE SKIP LOCKED`.
 - `services/ingest` — **Go**: `POST /ingest/v1/events` → Redis Stream `gms:telemetry` → agregador por
@@ -56,7 +61,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - `apps/web` — React 19 + Vite + react-router 7 + oidc-client-ts + Three.js. Demos en `src/games/`
   (carreras y mazmorra). SDK `sdk/js` (`@gms/sdk`): config con ETag, `track()`, `release()`.
 - `infra/` — docker-compose: postgres, redis, storage (**RustFS**, compatible S3; MinIO ya no está en Docker
-  Hub), keycloak (`/auth`, realm `gms`), api, ingest, worker-ai, backup, web, caddy (`127.0.0.1:8090`), k6 (perfil
+  Hub), keycloak (`/auth`, realm `gms`), api, ingest, worker-ai, backup, jaeger (`127.0.0.1:16686`), web, caddy
+  (`127.0.0.1:8090`), k6 (perfil
   `load`), cloudflared (perfil `tunnel`, aún sin dominio).
 - Identidad: Keycloak; clientes `gms-web` (PKCE) y `gms-cli` (device flow). Modo demo: token propio RS256 de la
   API (clave en memoria; al reiniciar la API la web pide un pase nuevo sola).
@@ -64,7 +70,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 ## Cómo trabajar
 
 - Repo en `C:\gmd-proyecto\gms` (Windows 11, Docker Desktop con WSL2). Puerto **8090** (el 8080 lo reserva
-  Windows). Web: http://localhost:8090 · API: /api/docs · Jaeger (cuando exista): http://localhost:16686
+  Windows). Web: http://localhost:8090 · API: /api/docs · Jaeger: http://localhost:16686 (servicios `gms-caddy`, `gms-api`,
+  `gms-ingest`, `gms-worker-ai`; API de consulta en `/api/v3/…`)
 - Levantar/reconstruir: `cd infra && docker compose up -d --build` (o solo los servicios tocados).
   Si Caddy sirve una config vieja: `docker compose restart caddy`. Logs: `docker compose logs api --tail 50`.
 - Tests (todo debe pasar antes de entregar):
@@ -76,7 +83,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
     un contenedor `golang:1.26-alpine` con `apk add postgresql17-client`.
   - En este PC no hay Python ni PostgreSQL de pruebas instalados: los tests de la API se pasan en un contenedor
     `python:3.12` junto a `postgres:17` y `redis:7-alpine` desechables en una red de Docker.
-  - Web: `cd apps/web && npx tsc --noEmit -p . && npx vitest run && npm run build`
+  - Web: `cd apps/web && npx tsc --noEmit -p . && npx vitest run && npm run build`. En este PC no hay Node: se pasa
+    en un contenedor `node:22` copiando `apps/web` (sin `node_modules`) y `sdk/` a `/repo` y haciendo `npm ci`.
 - **Verificar de verdad**, no solo con tests: abrir la web, probar el flujo en la demo
   («Probar la demo · sin registro», estudio «Estudio Cronos (demo)», juegos `circuito-cronos` y `cripta-cronos`).
   La demo se restablece cada noche a las 04:00 (Madrid) y al arrancar si su contenido cambió.
@@ -93,5 +101,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   mayor que la espera.
 - Las imágenes `minio/minio` y `minio/mc` ya no están en Docker Hub: para mirar RustFS usa boto3 desde el contenedor
   de la API o la consola en :9001.
+- Exportar trazas en lotes grandes congela la API: la serialización protobuf retiene el GIL (p99 de 5 a 21 ms con
+  512 tramos). Lote por defecto 64 (`OTEL_BSP_MAX_EXPORT_BATCH_SIZE`). Medir con 1000 peticiones directas a `api:8000`.
+- Jaeger v2 no tiene `/api/services`: su API es `/api/v3/services`, `/api/v3/traces/<id>`, `/api/v3/traces?query.…`.
 - El controlador de despliegues usa pruebas estadísticas (z = 3,0); medir cambios con
   `services/api/scripts/simulate_rollouts.py`.

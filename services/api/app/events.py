@@ -4,6 +4,10 @@ Por qué outbox: si la API guardara en la base y luego publicara en Redis por se
 entre ambos pasos perdería eventos o publicaría cosas que nunca se guardaron. Aquí el evento se
 escribe en la misma transacción que el cambio, y un publicador lo envía después a Redis.
 Los consumidores (web en tiempo real, workers de canary, IA…) leen del stream `gms:events`.
+
+Trazas: el evento guarda la traza de la petición que lo creó (`traceparent`). El publicador abre su
+tramo como hijo de ella y la reenvía en el mensaje de Redis, así en Jaeger se ve la petición, la
+escritura en la outbox y la publicación en una sola traza aunque ocurran en momentos distintos.
 """
 
 import asyncio
@@ -15,9 +19,11 @@ from uuid import UUID
 
 import asyncpg
 import redis.asyncio as redis
+from opentelemetry.trace import SpanKind
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import tracing
 from app.config import settings
 
 STREAM = "gms:events"
@@ -40,8 +46,8 @@ async def emit(
 ) -> None:
     await session.execute(
         text(
-            "INSERT INTO outbox (studio_id, event_type, resource_type, resource_id, payload) "
-            "VALUES (:s, :t, :rt, :rid, CAST(:p AS jsonb))"
+            "INSERT INTO outbox (studio_id, event_type, resource_type, resource_id, payload, traceparent) "
+            "VALUES (:s, :t, :rt, :rid, CAST(:p AS jsonb), :tp)"
         ),
         {
             "s": studio_id,
@@ -49,6 +55,7 @@ async def emit(
             "rt": resource_type,
             "rid": resource_id,
             "p": json.dumps(payload, ensure_ascii=False),
+            "tp": tracing.current_traceparent(),
         },
     )
 
@@ -72,22 +79,35 @@ async def publish_pending(conn: asyncpg.Connection, sink: Sink, batch: int = 200
     """
     async with conn.transaction():
         rows = await conn.fetch(
-            "SELECT id, studio_id, event_type, resource_type, resource_id, payload, created_at "
+            "SELECT id, studio_id, event_type, resource_type, resource_id, payload, created_at, traceparent "
             "FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED",
             batch,
         )
         for row in rows:
-            await sink.publish(
-                {
-                    "id": str(row["id"]),
-                    "studio_id": str(row["studio_id"]),
-                    "type": row["event_type"],
-                    "resource_type": row["resource_type"],
-                    "resource_id": str(row["resource_id"]) if row["resource_id"] else "",
-                    "payload": row["payload"] if isinstance(row["payload"], str) else json.dumps(row["payload"]),
-                    "created_at": row["created_at"].isoformat(),
-                }
-            )
+            fields = {
+                "id": str(row["id"]),
+                "studio_id": str(row["studio_id"]),
+                "type": row["event_type"],
+                "resource_type": row["resource_type"],
+                "resource_id": str(row["resource_id"]) if row["resource_id"] else "",
+                "payload": row["payload"] if isinstance(row["payload"], str) else json.dumps(row["payload"]),
+                "created_at": row["created_at"].isoformat(),
+            }
+            with tracing.tracer.start_as_current_span(
+                f"{STREAM} publish",
+                context=tracing.context_from(row["traceparent"]),
+                kind=SpanKind.PRODUCER,
+                attributes={
+                    "messaging.system": "redis",
+                    "messaging.destination.name": STREAM,
+                    "messaging.message.id": fields["id"],
+                    "gms.event.type": fields["type"],
+                    "gms.studio_id": fields["studio_id"],
+                },
+            ):
+                if traceparent := tracing.current_traceparent():
+                    fields["traceparent"] = traceparent
+                await sink.publish(fields)
         if rows:
             await conn.execute(
                 "UPDATE outbox SET published_at = now() WHERE id = ANY($1::bigint[])", [r["id"] for r in rows]

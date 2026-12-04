@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import anyio
 from fastapi import Depends, FastAPI, Response
 
-from app import demo, events, health, storage
+from app import demo, events, health, storage, tracing
 from app.auth import current_user
 from app.config import settings
 from app.models import User
@@ -13,6 +13,7 @@ from app.routers import builds, demo_router, deploys, games, liveops, qa, runtim
 from app.schemas import UserOut
 
 log = logging.getLogger("gms")
+tracing.setup("gms-api")
 
 
 async def rollout_controller(stop: asyncio.Event) -> None:
@@ -58,13 +59,35 @@ app = FastAPI(
         "Game Management System architected for Pipeline Integration of Upcoming Titles.\n\n"
         "Pulsa **Authorize** para iniciar sesión o crear una cuenta."
     ),
-    version="0.9.0",
+    version="0.10.0",
     swagger_ui_init_oauth={
         "clientId": settings.oidc_client_id,
         "usePkceWithAuthorizationCodeGrant": True,
         "scopes": "openid email profile",
     },
 )
+tracing.instrument_app(app)
+
+
+class TraceIdHeader:
+    """Devuelve `X-Trace-Id` en cada respuesta: con él se encuentra la petición en Jaeger."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+
+        async def send_with_trace(message) -> None:
+            if message["type"] == "http.response.start" and (trace_id := tracing.trace_id()):
+                message.setdefault("headers", []).append((b"x-trace-id", trace_id.encode()))
+            await send(message)
+
+        await self.inner(scope, receive, send_with_trace)
+
+
+app.add_middleware(TraceIdHeader)
 app.include_router(studios.router)
 app.include_router(games.router)
 app.include_router(builds.router)

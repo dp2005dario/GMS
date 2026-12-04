@@ -61,6 +61,7 @@ flowchart LR
         S3[(Almacenamiento S3)]
         KC[Keycloak]
         BACKUP[Copias · Go<br/>pg_dump + age]
+        JAEGER[Jaeger<br/>trazas]
     end
     AZ[(Azure Blob<br/>réplica opcional)]
     GAME[Juego + SDK] --> EDGE
@@ -72,6 +73,7 @@ flowchart LR
     BACKUP --> PG & S3
     BACKUP -. réplica cifrada .-> AZ
     REDIS --> WORKERS
+    CADDY & API & INGEST & WORKERS -. OpenTelemetry .-> JAEGER
     CLI[CLI gms · Go] --> API
 ```
 
@@ -79,6 +81,7 @@ flowchart LR
 - **Orientado a eventos:** cada acción se guarda junto a su evento en la misma transacción (*outbox*); un publicador los lleva a Redis Streams y la web los recibe al instante por Server-Sent Events.
 - **Resiliente:** si el servidor cae, los juegos siguen funcionando con la última configuración cacheada en el borde.
 - **Copias que se restauran:** cada noche se copian las bases cifradas con age, y cada copia se restaura en una base temporal y se compara con el original antes de darla por buena.
+- **Trazas de punta a punta:** cada petición se sigue en Jaeger desde Caddy hasta cada consulta a PostgreSQL, Redis y S3, también cuando salta de proceso (el evento que publica la outbox segundos después, o la nota de voz que transcribe el worker de IA). Cada respuesta de la API trae `X-Trace-Id`.
 - **Coste cero:** todo corre en hardware propio y en capas gratuitas sin posibilidad de cobro.
 
 Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
@@ -91,7 +94,7 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | 1 · Núcleo: estudios, juegos, builds, crónica, CLI, web, eventos en tiempo real | ✅ Hecha |
 | 2 · Demo viva: carreras y mazmorra 3D, SDK, LiveOps con doble llave, modo demo sin registro | ✅ Hecha |
 | 3 · QA y telemetría: bugs con repetición exacta y nota de voz (Whisper), `gms reproduce`, matemáticas deterministas, telemetría en Go y prueba de carga | ✅ Hecha |
-| 4 · Despliegues graduales con reversión automática ✅ · copias de seguridad cifradas y comprobadas ✅ · trazas (OpenTelemetry + Jaeger) | 🟡 En curso |
+| 4 · Despliegues graduales con reversión automática, copias de seguridad cifradas y comprobadas, trazas distribuidas (OpenTelemetry + Jaeger) | ✅ Hecha |
 | 5 · Assets, equipo y portada | ⚪ Pendiente |
 | 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
 

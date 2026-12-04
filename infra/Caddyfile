@@ -1,9 +1,18 @@
 :80 {
 	handle_path /api/* {
+		# Cada petición abre una traza (Jaeger) y la pasa a la API con la cabecera «traceparent».
+		# El flujo de eventos en directo (SSE) no se traza: dura horas y sería un tramo eterno.
+		@trazado not path_regexp ^/v1/studios/[^/]+/events$
+		tracing @trazado {
+			span api
+		}
 		reverse_proxy api:8000
 	}
 	# Telemetría de los juegos → servicio de ingesta en Go
 	handle_path /ingest/* {
+		tracing {
+			span ingest
+		}
 		reverse_proxy ingest:8081
 	}
 	handle /auth/* {

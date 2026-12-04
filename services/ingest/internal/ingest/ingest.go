@@ -16,6 +16,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/dp2005dario/GMS/services/ingest/internal/keys"
 )
 
@@ -99,6 +103,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		trace.SpanFromContext(r.Context()).RecordError(err)
 		h.Metrics.Errors.Add(1)
 		h.fail(w, http.StatusServiceUnavailable, "no se pudo validar la clave")
 		return
@@ -119,12 +124,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusBadRequest, "JSON no válido")
 		return
 	}
+	span := trace.SpanFromContext(r.Context())
+	span.SetAttributes(
+		attribute.String("gms.studio_id", source.StudioID),
+		attribute.String("gms.game_id", source.GameID),
+		attribute.String("gms.environment", source.Env),
+		attribute.String("gms.game.version", batch.Version),
+		attribute.Int("gms.events", len(batch.Events)),
+	)
 	records, err := Validate(batch, source)
 	if err != nil {
 		h.fail(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	if err := h.Sink.Write(r.Context(), records); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "no se pudieron guardar los eventos")
 		h.Metrics.Errors.Add(1)
 		h.fail(w, http.StatusServiceUnavailable, "no se pudieron guardar los eventos")
 		return
