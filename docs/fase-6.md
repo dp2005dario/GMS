@@ -725,6 +725,12 @@ pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una
 
 - **Motor de escenas 3D** (`apps/web/src/scene/engine.ts`) y **Vista 2D** nacen aquí, con el edificio. El edificio es
   procedural (sin modelos) y se descarga aparte (`Building3D`, 13 KB más Three.js): la portada sigue sin Three.js.
+- **Edificio con vida** (revisión del 4 dic): neones de color por planta (Producción violeta, LiveOps rosa,
+  Programación verde, Arte azul, QA morado), interiores iluminados con mesas, sillas, dos monitores por puesto con el
+  trabajo de cada departamento, personas sentadas con su foto, plantas dentro, en los balcones y en la azotea, y
+  azotea con cartel enmarcado en neón, torre de antenas en celosía con balizas, parabólica y máquinas. En el
+  simulador, la planta que abres conserva su color; la que solo ves, en gris, y la cerrada, en gris oscuro. Piezas
+  repetidas en mallas instanciadas (una llamada de dibujo por tipo).
 - **Plantas = zonas de la matriz de permisos** (`ZONES` en `app/permissions.py`): Producción, LiveOps, Programación,
   Arte y QA. El simulador y el edificio usan el mismo cálculo que la API: un fixture compartido lo comprueba en pytest
   y en vitest. Los propietarios y los administradores trabajan en la planta de Producción. LiveOps no tiene residentes:

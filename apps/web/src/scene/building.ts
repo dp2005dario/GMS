@@ -1,6 +1,8 @@
-// Edificio del estudio en 3D (pantalla 9). Una planta por zona de la matriz de permisos, de arriba abajo; en cada
-// planta, las personas de ese departamento con su foto. Simulador: cian = la abre · gris = solo la ve · gris oscuro
-// = cerrada. Simulacro (bloque 6.5): coral = alcanzable. Todo procedural (sin modelos que descargar).
+// Edificio del estudio en 3D (pantalla 9). Una planta por zona de la matriz de permisos, de arriba abajo, cada una con
+// su color de departamento en los neones; dentro, mesas con pantallas de su trabajo y las personas de ese departamento
+// sentadas con su foto. Simulador: en su color = la abre · apagada hacia el gris = solo la ve · gris = cerrada.
+// Simulacro (bloque 6.5): coral = alcanzable. Todo procedural (sin modelos que descargar) y con mallas instanciadas:
+// unas 60 llamadas de dibujo para todo el edificio.
 
 import * as THREE from "three";
 
@@ -16,14 +18,18 @@ const H = 2.5;
 const SLAB = 0.28;
 const BASE_Y = 0.6;
 
-// Colores de departamento (decorativos, en la gama violeta y azul: nunca los de estado)
-const DEPARTMENT = [0x8b7bff, 0xc77dff, 0x6f8cff, 0xa98bff, 0x9d86ff, 0x7f9cff];
-const STATE_COLOR: Record<FloorState, number> = {
-  open: 0x5cc8ff,
-  read: 0x5b6274,
-  closed: 0x2c303b,
-  reachable: 0xff7a59,
+/** Color de cada departamento (decorativo; los estados se leen por el brillo y el gris, y el coral es del simulacro) */
+export const DEPARTMENT_COLOR: Record<string, number> = {
+  produccion: 0xa66bff,
+  liveops: 0xff5fa2,
+  programacion: 0x3ee08f,
+  arte: 0x4f9dff,
+  qa: 0xd16bff,
 };
+const FALLBACK = [0x8b7bff, 0xc77dff, 0x6f8cff, 0xa98bff];
+const GRAY = 0x5b6274;
+const CLOSED = 0x2c303b;
+const CORAL = 0xff7a59;
 const PRESENCE_RING: Record<string, string> = { available: "#5CC8FF", busy: "#F2DA8B", away: "#A7AFBF" };
 
 /** Generador determinista (la ciudad de fondo sale igual siempre) */
@@ -147,19 +153,77 @@ function portrait(person: FloorPerson, onReady: () => void): THREE.CanvasTexture
   return texture;
 }
 
+
+/** Lo que se ve en las pantallas de cada departamento (una textura por planta, compartida por sus monitores). */
+function screenTexture(zone: string, color: number) {
+  const hex = `#${new THREE.Color(color).getHexString()}`;
+  return canvasTexture(128, 80, (ctx) => {
+    ctx.fillStyle = "#0d1020";
+    ctx.fillRect(0, 0, 128, 80);
+    ctx.fillStyle = "#1a1f38";
+    ctx.fillRect(0, 0, 128, 9);
+    const r = rng(zone.length * 97 + zone.charCodeAt(0));
+    if (zone === "programacion") {
+      for (let y = 14; y < 76; y += 6) {
+        let x = 6 + Math.floor(r() * 3) * 8;
+        while (x < 110 && r() > 0.2) {
+          const w = 6 + r() * 22;
+          ctx.fillStyle = r() > 0.6 ? hex : r() > 0.5 ? "#c3c9d6" : "#8b7bff";
+          ctx.fillRect(x, y, w, 3);
+          x += w + 4;
+        }
+      }
+    } else if (zone === "arte") {
+      ctx.fillStyle = "#151a30";
+      ctx.fillRect(0, 9, 90, 71);
+      ctx.fillStyle = hex;
+      ctx.beginPath();
+      ctx.arc(45, 34, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(33, 47, 24, 22);
+      ["#ff5fa2", "#ffc857", "#3ee08f", "#4f9dff", "#c77dff"].forEach((c, i) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(98, 14 + i * 12, 22, 8);
+      });
+    } else if (zone === "qa") {
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 3 === 0 ? "#ff7a59" : hex;
+        ctx.fillRect(6, 14 + i * 10, 6, 6);
+        ctx.fillStyle = "#c3c9d6";
+        ctx.fillRect(16, 15 + i * 10, 40 + r() * 60, 4);
+      }
+    } else if (zone === "liveops") {
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let x = 0; x <= 128; x += 8) ctx.lineTo(x, 50 - Math.sin(x / 14) * 14 - r() * 10);
+      ctx.stroke();
+      ctx.fillStyle = "#c3c9d6";
+      ctx.fillRect(6, 66, 50, 6);
+    } else {
+      for (let i = 0; i < 7; i++) {
+        const h = 10 + r() * 50;
+        ctx.fillStyle = i % 2 ? hex : "#8b7bff";
+        ctx.fillRect(8 + i * 16, 74 - h, 10, h);
+      }
+    }
+  });
+}
+
 type Floor = {
   key: string;
-  group: THREE.Group;
-  glass: THREE.Mesh;
-  neon: THREE.MeshBasicMaterial[];
-  screens: THREE.MeshBasicMaterial;
-  glassMat: THREE.MeshPhysicalMaterial;
-  label: THREE.Mesh;
-  people: THREE.Group;
-  base: number;
+  label: string;
   color: number;
-  lamp: THREE.PointLight;
+  base: number;
+  glass: THREE.Mesh;
+  glassMat: THREE.MeshPhysicalMaterial;
+  neon: THREE.MeshBasicMaterial;
+  ceiling: THREE.MeshBasicMaterial;
+  screens: THREE.MeshBasicMaterial;
   inner: THREE.MeshStandardMaterial[];
+  lamp: THREE.PointLight;
+  plaque: THREE.Mesh;
+  people: THREE.Group;
 };
 
 export type Building = {
@@ -170,25 +234,73 @@ export type Building = {
   dispose: () => void;
 };
 
+/** Acumula posiciones de piezas repetidas y las dibuja con una sola malla instanciada. */
+class Batch {
+  readonly items: { m: THREE.Matrix4; c?: THREE.Color }[] = [];
+  constructor(
+    private geo: THREE.BufferGeometry,
+    private mat: THREE.Material,
+  ) {}
+  add(x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0, color?: number) {
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)),
+      new THREE.Vector3(sx, sy, sz),
+    );
+    this.items.push({ m, c: color === undefined ? undefined : new THREE.Color(color) });
+  }
+  build(parent: THREE.Object3D) {
+    if (!this.items.length) return null;
+    const mesh = new THREE.InstancedMesh(this.geo, this.mat, this.items.length);
+    this.items.forEach((it, i) => {
+      mesh.setMatrixAt(i, it.m);
+      if (it.c) mesh.setColorAt(i, it.c);
+    });
+    parent.add(mesh);
+    return mesh;
+  }
+}
+
+const DESK_COLS = 4;
+const DESK_ROWS = [1.1, -1.7];
+const deskX = (c: number) => -W / 2 + 1.9 + c * ((W - 4.4) / (DESK_COLS - 1));
+
 export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: string): Building {
   const { scene } = engine;
   scene.fog = new THREE.Fog(0x07080d, 55, 140);
-  scene.add(new THREE.HemisphereLight(0x9aa6ff, 0x0a0c11, 0.9));
-  const key = new THREE.DirectionalLight(0xffffff, 1.1);
-  key.position.set(12, 24, 16);
-  scene.add(key);
-  const fill = new THREE.PointLight(0x8b7bff, 60, 60);
-  fill.position.set(-14, 8, 10);
+  scene.add(new THREE.HemisphereLight(0x9aa6ff, 0x0a0c11, 1.0));
+  const sun = new THREE.DirectionalLight(0xdcd6ff, 1.0);
+  sun.position.set(12, 24, 16);
+  scene.add(sun);
+  const fill = new THREE.PointLight(0x8b7bff, 80, 70);
+  fill.position.set(-14, 10, 12);
   scene.add(fill);
 
   const root = new THREE.Group();
   scene.add(root);
+  const random = rng(2026);
+  const box = new THREE.BoxGeometry(1, 1, 1);
 
-  // Suelo, acera con neón y ciudad de fondo
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(140, 48),
-    new THREE.MeshStandardMaterial({ color: 0x07080d, roughness: 0.95 }),
-  );
+  // Piezas compartidas por todo el edificio
+  const deskMat = new THREE.MeshStandardMaterial({ color: 0x2b3048, roughness: 0.45, metalness: 0.2 });
+  const chairMat = new THREE.MeshStandardMaterial({ color: 0x1c2033, roughness: 0.6 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x10131f, roughness: 0.4 });
+  const potMat = new THREE.MeshStandardMaterial({ color: 0x2a2e42, roughness: 0.7 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true });
+  const desks = new Batch(box, deskMat);
+  const chairs = new Batch(box, chairMat);
+  const frames = new Batch(box, frameMat);
+  const pots = new Batch(new THREE.CylinderGeometry(0.5, 0.4, 1, 10), potMat);
+  const leaves = new Batch(new THREE.IcosahedronGeometry(0.5, 0), leafMat);
+  const GREENS = [0x2f8f63, 0x3aa874, 0x267a55, 0x4cbf86];
+  const plant = (x: number, y: number, z: number, s = 1) => {
+    pots.add(x, y + 0.18 * s, z, 0.42 * s, 0.36 * s, 0.42 * s);
+    leaves.add(x, y + 0.6 * s, z, 0.9 * s, 1.1 * s, 0.9 * s, random() * 3, GREENS[Math.floor(random() * GREENS.length)]);
+    leaves.add(x + 0.12 * s, y + 0.95 * s, z - 0.05 * s, 0.6 * s, 0.7 * s, 0.6 * s, random() * 3, GREENS[Math.floor(random() * GREENS.length)]);
+  };
+
+  // Suelo, acera con neón, árboles y ciudad de fondo
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(140, 48), new THREE.MeshStandardMaterial({ color: 0x07080d, roughness: 0.95 }));
   ground.rotation.x = -Math.PI / 2;
   root.add(ground);
   const grid = new THREE.GridHelper(80, 40, 0x1b1f33, 0x11131f);
@@ -200,136 +312,139 @@ export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: 
   );
   plinth.position.y = BASE_Y / 2;
   root.add(plinth);
-  const curbMat = new THREE.MeshBasicMaterial({ color: 0x6a58f0 });
-  for (const [w, d, x, z] of [
-    [W + 3.1, 0.08, 0, (D + 3) / 2],
-    [W + 3.1, 0.08, 0, -(D + 3) / 2],
-    [0.08, D + 3.1, (W + 3) / 2, 0],
-    [0.08, D + 3.1, -(W + 3) / 2, 0],
-  ]) {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), curbMat);
-    curb.position.set(x, BASE_Y + 0.01, z);
-    root.add(curb);
-  }
+  const curbs = new Batch(box, new THREE.MeshBasicMaterial({ color: 0x6a58f0 }));
+  curbs.add(0, BASE_Y + 0.01, (D + 3) / 2, W + 3.1, 0.06, 0.08);
+  curbs.add(0, BASE_Y + 0.01, -(D + 3) / 2, W + 3.1, 0.06, 0.08);
+  curbs.add((W + 3) / 2, BASE_Y + 0.01, 0, 0.08, 0.06, D + 3.1);
+  curbs.add(-(W + 3) / 2, BASE_Y + 0.01, 0, 0.08, 0.06, D + 3.1);
+  curbs.build(root);
+  for (const [x, z] of [
+    [-W / 2 - 0.9, D / 2 + 0.9],
+    [W / 2 - 1.5, D / 2 + 1.0],
+    [-W / 2 - 0.9, -D / 2 - 0.4],
+    [2, D / 2 + 1.1],
+    [-3, D / 2 + 1.1],
+  ])
+    plant(x, BASE_Y, z, 1.5);
 
-  const random = rng(2026);
-  const city = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0x10131d, emissive: 0x1a1640, emissiveIntensity: 0.6, roughness: 0.8 }),
-    260,
-  );
-  const m4 = new THREE.Matrix4();
-  for (let i = 0; i < city.count; i++) {
+  const city = new Batch(box, new THREE.MeshStandardMaterial({ color: 0x10131d, emissive: 0x1a1640, emissiveIntensity: 0.6, roughness: 0.8 }));
+  for (let i = 0; i < 260; i++) {
     const a = random() * Math.PI * 2;
     const r = 48 + random() * 70;
     const h = 3 + random() * (r < 70 ? 12 : 30);
     const w = 2 + random() * 4;
-    m4.compose(
-      new THREE.Vector3(Math.cos(a) * r, h / 2, Math.sin(a) * r - 10),
-      new THREE.Quaternion(),
-      new THREE.Vector3(w, h, w),
-    );
-    city.setMatrixAt(i, m4);
+    city.add(Math.cos(a) * r, h / 2, Math.sin(a) * r - 10, w, h, w);
   }
-  root.add(city);
-  const lights = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.4, 0.25), new THREE.MeshBasicMaterial({ color: 0x8b7bff }), 600);
-  for (let i = 0; i < lights.count; i++) {
+  city.build(root);
+  const windows = new Batch(new THREE.PlaneGeometry(0.4, 0.25), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  for (let i = 0; i < 600; i++) {
     const a = random() * Math.PI * 2;
     const r = 50 + random() * 65;
-    m4.compose(
-      new THREE.Vector3(Math.cos(a) * r, 1 + random() * 14, Math.sin(a) * r - 10),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a + Math.PI / 2, 0)),
-      new THREE.Vector3(1, 1, 1),
-    );
-    lights.setMatrixAt(i, m4);
-    lights.setColorAt(i, new THREE.Color(random() > 0.7 ? 0x5cc8ff : random() > 0.5 ? 0xc77dff : 0x3a3f66));
+    windows.add(Math.cos(a) * r, 1 + random() * 14, Math.sin(a) * r - 10, 1, 1, 1, -a + Math.PI / 2, random() > 0.7 ? 0x5cc8ff : random() > 0.5 ? 0xc77dff : 0x3a3f66);
   }
-  root.add(lights);
+  windows.build(root);
 
-  // Plantas (la primera de la lista arriba)
+  // Plantas del edificio (la primera de la lista arriba)
   const n = floorsInfo.length;
-  const deskGeo = new THREE.BoxGeometry(1.3, 0.08, 0.7);
-  const legGeo = new THREE.BoxGeometry(1.2, 0.5, 0.06);
+  const plaqueCache = new Map<string, THREE.CanvasTexture>();
+  const plaqueTexture = (label: string, color: number, open: boolean) => {
+    const hex = `#${new THREE.Color(color).getHexString()}`;
+    const k = `${label}|${hex}|${open}`;
+    let t = plaqueCache.get(k);
+    if (!t) {
+      t = labelTexture(label, hex, open);
+      plaqueCache.set(k, t);
+    }
+    return t;
+  };
   const screenGeo = new THREE.PlaneGeometry(0.62, 0.38);
+
   const floors: Floor[] = floorsInfo.map((info, i) => {
     const level = n - 1 - i;
     const base = BASE_Y + level * (H + SLAB);
-    const color = DEPARTMENT[i % DEPARTMENT.length];
+    const color = DEPARTMENT_COLOR[info.key] ?? FALLBACK[i % FALLBACK.length];
     const group = new THREE.Group();
     group.position.y = base;
     root.add(group);
 
     const slab = new THREE.Mesh(
-      new THREE.BoxGeometry(W + 0.7, SLAB, D + 0.7),
+      new THREE.BoxGeometry(W + 0.9, SLAB, D + 0.9),
       new THREE.MeshStandardMaterial({ color: 0x191c2a, roughness: 0.5, metalness: 0.5 }),
     );
     slab.position.y = SLAB / 2;
     group.add(slab);
 
-    const neon: THREE.MeshBasicMaterial[] = [];
-    const strip = (w: number, d: number, x: number, z: number) => {
-      const mat = new THREE.MeshBasicMaterial({ color });
-      neon.push(mat);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.07, d), mat);
-      m.position.set(x, SLAB + 0.02, z);
-      group.add(m);
-    };
-    strip(W + 0.75, 0.07, 0, D / 2 + 0.36);
-    strip(0.07, D + 0.75, W / 2 + 0.36, 0);
-    strip(W + 0.75, 0.07, 0, -D / 2 - 0.36);
-    strip(0.07, D + 0.75, -W / 2 - 0.36, 0);
+    // Neones de la planta: canto del forjado, techo y montantes de la fachada, todo en una malla
+    const neon = new THREE.MeshBasicMaterial({ color });
+    const strips = new Batch(box, neon);
+    const edgeZ = D / 2 + 0.46;
+    const edgeX = W / 2 + 0.46;
+    for (const y of [SLAB * 0.55, SLAB + H - 0.04]) {
+      strips.add(0, y, edgeZ, W + 0.95, 0.07, 0.07);
+      strips.add(edgeX, y, 0, 0.07, 0.07, D + 0.95);
+    }
+    for (let k = 0; k <= 6; k++) strips.add(-W / 2 + (k * W) / 6, SLAB + H / 2, D / 2, 0.05, H - 0.1, 0.05);
+    for (let k = 1; k <= 4; k++) strips.add(W / 2, SLAB + H / 2, D / 2 - (k * D) / 4, 0.05, H - 0.1, 0.05);
+    strips.build(group);
 
-    // Interior: suelo, mesas con pantalla
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x1b1f33, emissive: color, emissiveIntensity: 0.12, roughness: 0.6 });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.2, D - 0.2), floorMat);
+    // Interior: suelo, paredes del fondo, luces del techo y una lámpara de su color
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x20253d, emissive: color, emissiveIntensity: 0.14, roughness: 0.55 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.1, D - 0.1), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = SLAB + 0.01;
     group.add(floor);
-    // Paredes del fondo (opacas, con su tono de departamento) y luz del techo: la fachada de cristal mira a la cámara
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1d2140, emissive: color, emissiveIntensity: 0.22, roughness: 0.7 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1d2140, emissive: color, emissiveIntensity: 0.26, roughness: 0.7 });
     const back = new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallMat);
     back.position.set(0, SLAB + H / 2, -D / 2 + 0.02);
     const side = new THREE.Mesh(new THREE.PlaneGeometry(D, H), wallMat);
     side.rotation.y = Math.PI / 2;
     side.position.set(-W / 2 + 0.02, SLAB + H / 2, 0);
     group.add(back, side);
-    const panelMat = new THREE.MeshBasicMaterial({ color: 0x3c4170 });
-    for (let k = 0; k < 3; k++) {
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.7, 0.18), panelMat);
-      panel.rotation.x = Math.PI / 2;
-      panel.position.set(0, SLAB + H - 0.06, -D / 2 + 1.6 + k * 2.4);
-      group.add(panel);
-    }
-    const lamp = new THREE.PointLight(color, 40, 12, 1.4);
-    lamp.position.set(1, SLAB + H - 0.5, 0.5);
+    const ceiling = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const panels = new Batch(box, ceiling);
+    for (let k = 0; k < 3; k++) panels.add(0.4, SLAB + H - 0.05, -D / 2 + 1.5 + k * 2.5, W * 0.72, 0.04, 0.22);
+    panels.build(group);
+    const lamp = new THREE.PointLight(color, 40, 13, 1.3);
+    lamp.position.set(1, SLAB + H - 0.5, 0.8);
     group.add(lamp);
-    const screens = new THREE.MeshBasicMaterial({ color: 0x9fb4ff });
-    const deskMat = new THREE.MeshStandardMaterial({ color: 0x272b3d, roughness: 0.4 });
-    const cols = 4;
-    for (let c = 0; c < cols; c++) {
-      for (const row of [-1.6, 1.0]) {
-        const x = -W / 2 + 1.8 + c * ((W - 3.6) / (cols - 1));
-        const desk = new THREE.Mesh(deskGeo, deskMat);
-        desk.position.set(x, SLAB + 0.75, row);
-        group.add(desk);
-        const leg = new THREE.Mesh(legGeo, deskMat);
-        leg.position.set(x, SLAB + 0.47, row - 0.25);
-        group.add(leg);
-        const screen = new THREE.Mesh(screenGeo, screens);
-        screen.position.set(x, SLAB + 1.05, row - 0.22);
-        group.add(screen);
+
+    // Puestos: mesa, patas, silla y monitor con el trabajo del departamento
+    const screens = new THREE.MeshBasicMaterial({ map: screenTexture(info.key, color) });
+    const monitors = new Batch(screenGeo, screens);
+    for (let c = 0; c < DESK_COLS; c++) {
+      for (const z of DESK_ROWS) {
+        const x = deskX(c);
+        const y = base + SLAB;
+        desks.add(x, y + 0.74, z, 1.5, 0.07, 0.75);
+        desks.add(x - 0.66, y + 0.37, z, 0.06, 0.72, 0.65);
+        desks.add(x + 0.66, y + 0.37, z, 0.06, 0.72, 0.65);
+        chairs.add(x, y + 0.45, z + 0.62, 0.48, 0.08, 0.46);
+        chairs.add(x, y + 0.75, z + 0.86, 0.48, 0.55, 0.07);
+        chairs.add(x, y + 0.22, z + 0.62, 0.06, 0.44, 0.06);
+        for (const dx of [-0.36, 0.36]) {
+          frames.add(x + dx, y + 1.06, z - 0.21, 0.68, 0.44, 0.04);
+          frames.add(x + dx, y + 0.86, z - 0.2, 0.05, 0.22, 0.05);
+          monitors.add(x + dx, SLAB + 1.06, z - 0.185, 1, 1, 1);
+        }
       }
     }
+    monitors.build(group);
+    // Plantas de interior y jardinera en el balcón
+    plant(-W / 2 + 0.55, base + SLAB, -D / 2 + 0.55, 1.1);
+    plant(W / 2 - 0.55, base + SLAB, -D / 2 + 0.55, 0.9);
+    plant(-W / 2 + 0.55, base + SLAB, D / 2 - 0.6, 0.8);
+    for (const x of [-W / 2 + 0.3, W / 2 - 0.4]) plant(x, base + SLAB, D / 2 + 0.25, 0.42);
+    plant(W / 2 + 0.25, base + SLAB, -0.5 - (i % 3), 0.42);
 
     // Cristal: lo que se pulsa para elegir la planta
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x1a2040,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.1,
       roughness: 0.08,
       metalness: 0.1,
       emissive: color,
-      emissiveIntensity: 0.04,
+      emissiveIntensity: 0.05,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -338,85 +453,133 @@ export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: 
     glass.position.y = SLAB + H / 2;
     glass.userData.zone = info.key;
     group.add(glass);
-    // Montantes de las ventanas
-    const mullionMat = new THREE.MeshBasicMaterial({ color });
-    neon.push(mullionMat);
-    for (let k = 0; k <= 6; k++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, H - 0.1, 0.04), mullionMat);
-      m.position.set(-W / 2 + (k * W) / 6, SLAB + H / 2, D / 2);
-      group.add(m);
-    }
-    for (let k = 1; k <= 4; k++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, H - 0.1, 0.04), mullionMat);
-      m.position.set(W / 2, SLAB + H / 2, D / 2 - (k * D) / 4);
-      group.add(m);
-    }
 
-    // Cartel de la planta (con candado), en la fachada
-    const label = new THREE.Mesh(
+    // Cartel de la planta, con candado, en la fachada
+    const plaque = new THREE.Mesh(
       new THREE.PlaneGeometry(5, 1.25),
-      new THREE.MeshBasicMaterial({ map: labelTexture(info.label, "#8B7BFF", false), transparent: true }),
+      new THREE.MeshBasicMaterial({ map: plaqueTexture(info.label, color, true), transparent: true }),
     );
-    label.position.set(0.6, SLAB + H - 0.78, D / 2 + 0.1);
-    label.renderOrder = 5;
-    group.add(label);
-
-    // Plantas de interior en las esquinas (decoración)
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.4, 10), deskMat);
-    const leaves = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.45, 0),
-      new THREE.MeshStandardMaterial({ color: 0x2c6b52, roughness: 0.8, flatShading: true }),
-    );
-    for (const [x, z] of [
-      [W / 2 + 0.05, D / 2 + 0.05],
-      [-W / 2 - 0.05, D / 2 + 0.05],
-    ]) {
-      const p = pot.clone();
-      p.position.set(x, SLAB + 0.2, z);
-      const l = leaves.clone();
-      l.position.set(x, SLAB + 0.7, z);
-      group.add(p, l);
-    }
+    plaque.position.set(0.6, SLAB + H - 0.78, D / 2 + 0.1);
+    plaque.renderOrder = 5;
+    group.add(plaque);
 
     const people = new THREE.Group();
     group.add(people);
-    return { key: info.key, group, glass, neon, screens, glassMat, label, people, base, color, lamp, inner: [wallMat, floorMat] };
+    return {
+      key: info.key,
+      label: info.label,
+      color,
+      base,
+      glass,
+      glassMat,
+      neon,
+      ceiling,
+      screens,
+      inner: [wallMat, floorMat],
+      lamp,
+      plaque,
+      people,
+    };
   });
 
-  // Azotea: cartel del estudio, antena y parabólica
+  // Azotea: cartel del estudio con su marco de neón, antenas, parabólica, máquinas y jardineras
   const topY = BASE_Y + n * (H + SLAB);
   const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(W + 0.7, SLAB, D + 0.7),
+    new THREE.BoxGeometry(W + 0.9, SLAB, D + 0.9),
     new THREE.MeshStandardMaterial({ color: 0x191c2a, roughness: 0.5, metalness: 0.5 }),
   );
   roof.position.y = topY + SLAB / 2;
   root.add(roof);
-  const sign = new THREE.Mesh(
-    new THREE.BoxGeometry(6, 2.2, 0.3),
-    [
-      new THREE.MeshStandardMaterial({ color: 0x1b1f33 }),
-      new THREE.MeshStandardMaterial({ color: 0x1b1f33 }),
-      new THREE.MeshStandardMaterial({ color: 0x1b1f33 }),
-      new THREE.MeshStandardMaterial({ color: 0x1b1f33 }),
-      new THREE.MeshBasicMaterial({ map: signTexture(studio) }),
-      new THREE.MeshStandardMaterial({ color: 0x1b1f33 }),
-    ],
-  );
-  sign.position.set(-1, topY + SLAB + 1.6, 1.2);
+  const roofTop = topY + SLAB;
+  const roofNeon = new Batch(box, new THREE.MeshBasicMaterial({ color: 0x8b7bff }));
+  roofNeon.add(0, roofTop + 0.32, D / 2 + 0.4, W + 0.9, 0.06, 0.06);
+  roofNeon.add(W / 2 + 0.4, roofTop + 0.32, 0, 0.06, 0.06, D + 0.9);
+  // Marco del cartel
+  const SX = -1.2;
+  const SZ = 1.4;
+  const SY = roofTop + 2.05;
+  roofNeon.add(SX, SY + 1.18, SZ + 0.18, 6.4, 0.07, 0.07);
+  roofNeon.add(SX, SY - 1.18, SZ + 0.18, 6.4, 0.07, 0.07);
+  roofNeon.add(SX - 3.18, SY, SZ + 0.18, 0.07, 2.4, 0.07);
+  roofNeon.add(SX + 3.18, SY, SZ + 0.18, 0.07, 2.4, 0.07);
+  roofNeon.build(root);
+  const metal = new THREE.MeshStandardMaterial({ color: 0x3a3f55, metalness: 0.6, roughness: 0.4 });
+  const parts = new Batch(box, metal);
+  parts.add(0, roofTop + 0.16, D / 2 + 0.4, W + 0.9, 0.32, 0.05); // antepecho
+  parts.add(W / 2 + 0.4, roofTop + 0.16, 0, 0.05, 0.32, D + 0.9);
+  parts.add(SX - 2.2, roofTop + 0.5, SZ, 0.12, 1.0, 0.12); // patas del cartel
+  parts.add(SX + 2.2, roofTop + 0.5, SZ, 0.12, 1.0, 0.12);
+  // Máquinas de aire
+  for (const [x, z] of [
+    [3.8, 2.4],
+    [4.9, 2.4],
+    [-4.6, -2.6],
+  ]) {
+    parts.add(x, roofTop + 0.35, z, 0.9, 0.7, 0.9);
+  }
+  // Torre de antenas en celosía
+  const TX = 2.6;
+  const TZ = -1.6;
+  for (const [dx, dz] of [
+    [-0.25, -0.25],
+    [0.25, -0.25],
+    [-0.25, 0.25],
+    [0.25, 0.25],
+  ])
+    parts.add(TX + dx, roofTop + 2.2, TZ + dz, 0.05, 4.4, 0.05);
+  for (let k = 0; k < 7; k++) {
+    const y = roofTop + 0.4 + k * 0.62;
+    parts.add(TX, y, TZ - 0.25, 0.5, 0.03, 0.03);
+    parts.add(TX, y, TZ + 0.25, 0.5, 0.03, 0.03);
+    parts.add(TX - 0.25, y, TZ, 0.03, 0.03, 0.5);
+    parts.add(TX + 0.25, y, TZ, 0.03, 0.03, 0.5);
+  }
+  parts.add(TX, roofTop + 5.4, TZ, 0.04, 2.0, 0.04);
+  parts.add(-4.6, roofTop + 1.6, -2.6, 0.04, 2.6, 0.04); // antena pequeña sobre la máquina
+  parts.build(root);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.25, 0.3), [
+    frameMat,
+    frameMat,
+    frameMat,
+    frameMat,
+    new THREE.MeshBasicMaterial({ map: signTexture(studio) }),
+    frameMat,
+  ]);
+  sign.position.set(SX, SY, SZ);
   root.add(sign);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 4, 6), new THREE.MeshStandardMaterial({ color: 0x3a3f55 }));
-  mast.position.set(2.6, topY + 2.2, -1.5);
-  root.add(mast);
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshBasicMaterial({ color: 0xc77dff }));
-  beacon.position.set(2.6, topY + 4.25, -1.5);
-  root.add(beacon);
+  const grilles = new Batch(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 16), new THREE.MeshBasicMaterial({ color: 0x5b6274 }));
+  grilles.add(3.8, roofTop + 0.72, 2.4);
+  grilles.add(4.9, roofTop + 0.72, 2.4);
+  grilles.add(-4.6, roofTop + 0.72, -2.6);
+  grilles.build(root);
+  const beacons = [roofTop + 6.45, roofTop + 2.95].map((y, k) => {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(k ? 0.09 : 0.14, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff5fa2 }));
+    b.position.set(k ? -4.6 : TX, y, k ? -2.6 : TZ);
+    root.add(b);
+    return b;
+  });
   const dish = new THREE.Mesh(
-    new THREE.SphereGeometry(0.9, 20, 10, 0, Math.PI * 2, 0, Math.PI / 3),
-    new THREE.MeshStandardMaterial({ color: 0x9aa3c0, metalness: 0.6, roughness: 0.3, side: THREE.DoubleSide }),
+    new THREE.SphereGeometry(1.0, 24, 10, 0, Math.PI * 2, 0, Math.PI / 3),
+    new THREE.MeshStandardMaterial({ color: 0xb8bfd8, metalness: 0.5, roughness: 0.3, side: THREE.DoubleSide }),
   );
-  dish.position.set(4.3, topY + 1.4, -2);
-  dish.rotation.set(-0.9, 0.6, 0);
+  dish.position.set(4.6, roofTop + 1.5, -2.3);
+  dish.rotation.set(-1.0, 0.7, 0);
   root.add(dish);
+  const dishArm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), metal);
+  dishArm.position.set(4.6, roofTop + 0.65, -2.3);
+  root.add(dishArm);
+  const feed = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x5cc8ff }));
+  feed.position.set(5.05, roofTop + 2.0, -1.75);
+  root.add(feed);
+  for (const [x, z, s] of [
+    [-W / 2 + 0.5, D / 2 - 0.2, 1.2],
+    [-W / 2 + 1.4, D / 2 - 0.1, 0.9],
+    [W / 2 - 0.6, D / 2 - 0.3, 1.1],
+    [W / 2 - 0.5, -D / 2 + 0.6, 1.0],
+    [-1.5, -D / 2 + 0.6, 1.0],
+    [0.4, D / 2 - 0.2, 0.8],
+  ])
+    plant(x, roofTop, z, s);
 
   // Ascensor: hueco de cristal en el costado y cabina que viaja a la planta elegida
   const shaftH = topY - BASE_Y;
@@ -424,7 +587,7 @@ export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: 
     new THREE.BoxGeometry(1.3, shaftH, 1.3),
     new THREE.MeshPhysicalMaterial({ color: 0x1a2040, transparent: true, opacity: 0.18, depthWrite: false }),
   );
-  shaft.position.set(W / 2 + 1.1, BASE_Y + shaftH / 2, D / 2 - 1.2);
+  shaft.position.set(W / 2 + 1.2, BASE_Y + shaftH / 2, D / 2 - 1.2);
   root.add(shaft);
   const cabinMat = new THREE.MeshBasicMaterial({ color: 0x8b7bff });
   const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.1, H * 0.8, 1.1), [
@@ -439,6 +602,9 @@ export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: 
   root.add(cabin);
   let cabinTarget = cabin.position.y;
 
+  // Todas las piezas repetidas, en una llamada de dibujo por tipo
+  for (const b of [desks, chairs, frames, pots, leaves]) b.build(root);
+
   let states: Record<string, FloorState> | null = null;
   let selected: string | null = null;
   const pickFns: ((key: string | null) => void)[] = [];
@@ -446,64 +612,64 @@ export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: 
   function paint() {
     for (const f of floors) {
       const state = states?.[f.key];
-      const color = new THREE.Color(state ? STATE_COLOR[state] : f.color);
-      const dim = state === "closed" || state === "read";
       const isSel = f.key === selected;
-      for (const m of f.neon) m.color.copy(color).multiplyScalar(isSel ? 1.6 : dim ? 0.7 : 1);
+      const color = new THREE.Color(
+        state === "reachable" ? CORAL : state === "closed" ? CLOSED : state === "read" ? GRAY : f.color,
+      );
+      if (state === "read") color.lerp(new THREE.Color(f.color), 0.08);
+      const lit = state !== "closed" && state !== "read";
+      f.neon.color.copy(color).multiplyScalar(isSel ? 1.5 : lit ? 1 : 0.8);
       f.glassMat.emissive.copy(color);
-      f.glassMat.emissiveIntensity = isSel ? 0.16 : state === "open" || state === "reachable" ? 0.1 : 0.04;
+      f.glassMat.emissiveIntensity = isSel ? 0.1 : lit ? 0.035 : 0.02;
       f.lamp.color.copy(color);
-      f.lamp.intensity = state === "closed" ? 6 : state === "read" ? 14 : isSel ? 70 : 40;
+      f.lamp.intensity = state === "closed" ? 3 : state === "read" ? 10 : isSel ? 70 : 40;
       for (const m of f.inner) {
         m.emissive.copy(color);
-        m.emissiveIntensity = state === "closed" ? 0.05 : state === "read" ? 0.1 : 0.24;
+        m.emissiveIntensity = state === "closed" ? 0.04 : state === "read" ? 0.09 : 0.26;
       }
-      f.screens.color.set(dim ? 0x3b4155 : state === "reachable" ? 0xffb39f : 0x9fb4ff);
-      const hex = `#${color.getHexString()}`;
-      const mat = f.label.material as THREE.MeshBasicMaterial;
-      mat.map?.dispose();
-      const open = state === "open" || state === "reachable";
-      mat.map = labelTexture(floorsInfo.find((x) => x.key === f.key)!.label, state ? hex : "#8B7BFF", open);
+      f.ceiling.color.set(state === "closed" ? 0x2a2e3a : state === "read" ? 0x6b7080 : 0xf2eeff);
+      f.screens.color.set(state === "closed" ? 0x2f333e : state === "read" ? 0x70747f : state === "reachable" ? 0xffc2b2 : 0xffffff);
+      const mat = f.plaque.material as THREE.MeshBasicMaterial;
+      mat.map = plaqueTexture(f.label, color.getHex(), state ? state === "open" || state === "reachable" : true);
       mat.needsUpdate = true;
       f.people.traverse((o) => {
         const sprite = o as THREE.Sprite;
-        if (sprite.isSprite) (sprite.material as THREE.SpriteMaterial).opacity = dim ? 0.45 : 1;
+        if (sprite.isSprite) (sprite.material as THREE.SpriteMaterial).opacity = lit ? 1 : 0.45;
       });
     }
     engine.invalidate();
   }
 
-  const personGeo = new THREE.CapsuleGeometry(0.17, 0.42, 4, 10);
-  const headGeo = new THREE.SphereGeometry(0.15, 14, 10);
+  // Personas sentadas en sus puestos (primero la fila de delante, la que se ve), con su foto encima
+  const bodyGeo = new THREE.CapsuleGeometry(0.17, 0.3, 4, 10);
+  const headGeo = new THREE.SphereGeometry(0.14, 14, 10);
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe6d3c3, roughness: 0.8 });
 
   function setPeople(byFloor: Record<string, FloorPerson[]>) {
     for (const f of floors) {
       for (const child of [...f.people.children]) {
         f.people.remove(child);
         child.traverse((o) => {
-          const s = o as THREE.Sprite;
-          if (s.isSprite) {
-            (s.material as THREE.SpriteMaterial).map?.dispose();
-            s.material.dispose();
-          }
+          const s = o as THREE.Sprite | THREE.Mesh;
+          if ((s as THREE.Sprite).isSprite) (s.material as THREE.SpriteMaterial).map?.dispose();
+          if (s.material !== skin) (s.material as THREE.Material | undefined)?.dispose();
         });
       }
       const list = byFloor[f.key] ?? [];
-      list.slice(0, 8).forEach((p, i) => {
-        const c = i % 4;
-        const row = i < 4 ? -1.6 : 1.0;
-        const x = -W / 2 + 1.8 + c * ((W - 3.6) / 3);
+      list.slice(0, DESK_COLS * DESK_ROWS.length).forEach((p, i) => {
+        const x = deskX(i % DESK_COLS);
+        const z = DESK_ROWS[Math.floor(i / DESK_COLS)];
         const g = new THREE.Group();
-        g.position.set(x, SLAB, row + 0.55);
-        const body = new THREE.Mesh(personGeo, new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.7 }));
-        body.position.y = 0.55;
-        const head = new THREE.Mesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xe6d3c3, roughness: 0.8 }));
-        head.position.y = 1.05;
+        g.position.set(x, SLAB, z + 0.6);
+        const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.7 }));
+        body.position.y = 0.78;
+        const head = new THREE.Mesh(headGeo, skin);
+        head.position.set(0, 1.18, -0.04);
         const sprite = new THREE.Sprite(
           new THREE.SpriteMaterial({ map: portrait(p, () => engine.invalidate()), transparent: true, depthTest: false }),
         );
-        sprite.scale.set(0.75, 0.75, 1);
-        sprite.position.y = 1.75;
+        sprite.scale.set(0.7, 0.7, 1);
+        sprite.position.y = 1.78;
         sprite.renderOrder = 10;
         g.add(body, head, sprite);
         g.userData.zone = f.key;
@@ -526,6 +692,7 @@ export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: 
     paint();
   }
 
+  // Lo único que se anima solo: la cabina del ascensor y las balizas de las antenas (no con movimiento reducido)
   const offFrame = engine.onFrame((t, dt) => {
     let moving = false;
     const dy = cabinTarget - cabin.position.y;
@@ -534,7 +701,7 @@ export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: 
       moving = true;
     }
     if (!engine.reducedMotion) {
-      (beacon.material as THREE.MeshBasicMaterial).color.setHSL(0.78, 0.9, 0.55 + Math.sin(t * 2.2) * 0.15);
+      beacons.forEach((b, k) => (b.material as THREE.MeshBasicMaterial).color.setHSL(0.92, 1, 0.45 + Math.sin(t * 2.2 + k * 1.7) * 0.18));
     }
     return moving;
   });
@@ -571,6 +738,7 @@ export function createBuilding(engine: Engine, floorsInfo: FloorInfo[], studio: 
       offFrame();
       dom.removeEventListener("pointerdown", onDown);
       dom.removeEventListener("pointerup", onUp);
+      for (const t of plaqueCache.values()) t.dispose();
     },
   };
 }

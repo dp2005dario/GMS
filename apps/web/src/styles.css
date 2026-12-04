@@ -1134,10 +1134,12 @@ button.shell-screen:hover, button.shell-screen[aria-expanded="true"] { border-co
 .shell-building { position: relative; flex: 1; min-height: 300px; border-radius: 18px; overflow: hidden; background: radial-gradient(ellipse at 50% 30%, rgba(106, 88, 240, 0.22), transparent 65%), #07080d; }
 .shell-building-canvas { position: absolute; inset: 0; }
 .shell-building-loading { display: grid; place-items: center; color: var(--text-3); }
-.shell-elevator { position: absolute; top: 12px; right: 12px; width: 120px; padding: 8px; border-radius: 14px; background: rgba(10, 12, 20, 0.78); border: 1px solid var(--glass-line); backdrop-filter: blur(8px); }
+.shell-elevator { position: absolute; top: 12px; right: 12px; width: 136px; padding: 8px; border-radius: 14px; background: rgba(10, 12, 20, 0.78); border: 1px solid var(--glass-line); backdrop-filter: blur(8px); }
 .shell-elevator h2 { font-size: 12px; font-weight: 500; color: var(--text-2); margin: 2px 4px 8px; }
 .shell-elevator > div { display: flex; flex-direction: column; gap: 6px; }
 .shell-elevator-floor { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 10px; font-size: 12px; text-align: left; color: var(--text-2); border: 1px solid var(--line-strong); background: rgba(21, 25, 36, 0.8); }
+.shell-elevator-floor svg { flex: none; }
+.shell-elevator-floor { white-space: nowrap; }
 .shell-elevator-floor:hover { color: var(--text); border-color: rgba(139, 123, 255, 0.45); }
 .shell-elevator-floor.open svg { color: var(--cyan); }
 .shell-elevator-floor.closed { color: #7c8496; }
@@ -1145,8 +1147,9 @@ button.shell-screen:hover, button.shell-screen[aria-expanded="true"] { border-co
 .shell-building-tools { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 10px; }
 .shell-building-legend { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; font-size: 11px; color: var(--text-2); background: rgba(10, 12, 20, 0.7); }
 .shell-building-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.shell-building-legend i.open { background: var(--cyan); }
+.shell-building-legend i.open { background: linear-gradient(90deg, #a66bff, #ff5fa2, #3ee08f, #4f9dff); }
 .shell-building-legend i.read { background: #5b6274; margin-left: 6px; }
+.shell-building-legend i.closed { background: #2c303b; border: 1px solid #5b6274; margin-left: 6px; }
 .shell-building-2d { position: absolute; inset: 0; overflow: auto; padding: 16px 150px 56px 16px; }
 .shell-building-2d-sign { display: inline-block; margin-bottom: 10px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--violet); color: var(--text-2); }
 .shell-building-2d-sign b { color: var(--text); font-size: 18px; margin-right: 6px; }

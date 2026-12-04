@@ -81,7 +81,7 @@ export function StudioBuilding({
         )}
         {states && (
           <span className="shell-building-legend" aria-hidden>
-            <i className="open" /> La abre <i className="read" /> Solo la ve
+            <i className="open" /> La abre (en su color) <i className="read" /> Solo la ve <i className="closed" /> Cerrada
           </span>
         )}
       </div>
