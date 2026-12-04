@@ -216,7 +216,7 @@ sha256, tamaño, estado). **No hay pasos de pipeline.** Hace falta:
 - El fantasma no lleva recuadros ni líneas discontinuas: es un eco holográfico.
 - La marca «2 reintentos» se queda (es historial).
 - Plataformas con logos.
-- Subtítulo «De tu commit a la cancha»: **pregunta abierta** (ver al final).
+- Subtítulo: «Del commit al jugador» (la imagen pone «De tu commit a la cancha»).
 
 ---
 
@@ -367,7 +367,7 @@ todo lo «imposible» de esta pantalla es posible con nuestras demos.
 | Infraestructura · previsión de la cola | «La cola se llenará en 6 minutos» (extrapolación) | ⚪ |
 | **Simulación** · prueba escalonada | 500 → 1.000 → 2.000 → 5.000 → 10.000 jugadores simulados, con comportamientos (exploran / combaten / guardan partida) y punto de quiebre («Primer límite: 6.800 jugadores · la cola empieza a crecer») | 🟡 k6 en el perfil `load` ✅. ⚪ Lanzarlo desde la web: un servicio «laboratorio» que arranca k6 con escenarios por escalones y comportamientos, y devuelve los resultados en vivo |
 | Simulación · control | Patrón de tráfico (Pico agresivo…), tasa de errores, retardo de red | ⚪ parámetros de k6 e inyección en la ingesta de pruebas |
-| Simulación · apagón de servicio | Apagar de verdad un servicio en el entorno de pruebas y ver la recuperación («Servicio de partidas · apagado · recuperación automática en 4 s ✓») | ⚪ **Riesgo de seguridad**: no se da el socket de Docker a la API. Servicio «caos» aparte, con una lista cerrada de contenedores de prueba (ver preguntas) |
+| Simulación · apagón de servicio | Apagar de verdad un servicio en el entorno de pruebas y ver la recuperación («Servicio de partidas · apagado · recuperación automática en 4 s ✓») | ⚪ **Riesgo de seguridad**: no se da el socket de Docker a la API. Servicio «caos» aparte, con una lista cerrada de contenedores de prueba (decidido) |
 | Simulación · separación de datos | «Tráfico simulado · no se mezcla con datos reales»: etiquetado y limpiado al terminar | ⚪ Marca `synthetic` en la ingesta, con claves de agregado aparte |
 | Simulación · registro en vivo | «03:14:02 Servicio de partidas offline → iniciando autorrecuperación» | ⚪ SSE desde el laboratorio |
 | Simulación · impacto en vivo (carga) | Jugadores 5.000 / 10.000 · errores de red 0,12 % · latencia p95 82 ms | ⚪ |
@@ -435,7 +435,7 @@ revisión anclada, CLI `gms asset`.
 - La silueta de la v2, claramente visible.
 - «ambios pedidos» → «Cambios pedidos».
 - «Nitendo» → «Nintendo Switch».
-- «Activos del juego»: decidir si se queda o pasa a «Assets del juego» (en la app ya decimos «assets»; ver preguntas).
+- «Activos del juego» → «Assets del juego».
 
 ---
 
@@ -459,7 +459,7 @@ revisión anclada, CLI `gms asset`.
 | game.yaml sincronizado | Pantalla ↔ archivo, con validación línea a línea | 🟡 `gms init` ya escribe la configuración; falta un esquema compartido y un editor con validación |
 | Terminal en directo | `gms init "Project Valkyrie"`, «Sincronizado con el plano en directo» | 🟡 La CLI ✅; falta que informe de cada paso a la API |
 | Prueba de conexión | «Señal recibida del juego ✓ (12 ms)». Si falla, diagnóstico (red / entorno / SDK sin iniciar) y código para pegar | 🟡 La ingesta ve el primer evento; falta un endpoint de «ping» y el diagnóstico |
-| Bóveda de secretos | Claves separadas dev · qa · prod, revocables, nunca en archivos ni en registros | ✅ claves por entorno, guardadas como hash y revocables. ⚪ secretos del estudio (tokens de GitHub, etc.): OpenBao o Infisical autoalojado, o cifrado con age (ver preguntas) |
+| Bóveda de secretos | Claves separadas dev · qa · prod, revocables, nunca en archivos ni en registros | ✅ claves por entorno, guardadas como hash y revocables. ⚪ secretos del estudio (tokens de GitHub, etc.): cifrados con age en PostgreSQL (decidido) |
 | Permisos de GitHub | «Solo lectura de código · escribir builds · Permisos mínimos» | ⚪ GitHub App (gratis) con permisos mínimos |
 | Listo en 28 s | «Infraestructura lista en 28 s · la primera build depende del motor» | — |
 | Siguientes pasos | Subir el primer asset, Lanzar la primera build, Invitar al equipo (enlazan a las pantallas 7, 2 y 9) | ✅ |
@@ -540,7 +540,7 @@ caducidad en RLS, matriz única de permisos, y crónica encadenada con su verifi
 | Producto (B) | «Todo el estudio en una pantalla.»: las 6 metáforas orbitando el logo, con una explicación corta de cada pantalla | — |
 | Cómo funciona (C) | «El viaje de una build.»: commit → reactores → LiveOps → delta a Steam / PlayStation / Switch / Web → ciudad de jugadores | — |
 | Arquitectura | Plano interactivo de GMS: al pasar el ratón, qué es cada pieza y por qué esa tecnología | Contenido en `landing.ts` (enlaza a los ADR) |
-| Sobre mí | Tu foto, perfil, LinkedIn, GitHub y contacto, con una línea de tiempo de cómo se construyó el proyecto | Datos que me tienes que pasar (ver preguntas) |
+| Sobre mí | Tu foto, perfil, LinkedIn, GitHub y contacto, con una línea de tiempo de cómo se construyó el proyecto | Datos que pasa Darío antes del bloque 6.3 |
 | Pie | «Steam, PlayStation y Nintendo Switch son marcas de sus respectivos propietarios. GMS no está afiliado a ellas.» | — |
 | Modo reclutador | «Tengo 2 minutos»: recorrido guiado automático por lo mejor de GMS, con frases cortas | Se hace en el **último bloque**, porque recorre las pantallas ya terminadas |
 | Parallax | Los personajes se mueven a distinta velocidad con el ratón (respetando la reducción de movimiento) | — |
@@ -632,11 +632,11 @@ todo lo demás (incidentes, correlación, fantasmas, colaboración, IA).
 
 | Bloque | Qué queda terminado | Cómo se comprueba |
 | --- | --- | --- |
-| **6.0** · Cimientos visuales y marco | Tokens, Inter, componentes base, barra superior y menú lateral como en las imágenes, motor 3D base y Vista 2D base. Las pantallas provisionales ya viven dentro del marco nuevo | El marco al lado de las 9 imágenes de la app; axe; la portada sigue sin cargar el panel |
+| **6.0** ✅ · Cimientos visuales y marco | Tokens, Inter, componentes base, barra superior (con campana de avisos) y menú lateral como en las imágenes, cabecera de pantalla con cambio de pantalla, barra de comandos con grupos y atajos. Las pantallas provisionales ya viven dentro del marco nuevo | El marco al lado de las 9 imágenes de la app; axe; la portada sigue sin cargar el panel |
 | **6.1** · Personas (A1 + A3) | Avatares de la demo, fotos de perfil (claim, copia, subida, iniciales con color de persona) y «Borrar mi cuenta» | Iniciar sesión → tu foto en la barra; subir otra; la demo con sus caras; borrar la cuenta borra la foto |
 | **6.2** · Acceso (A2 + tema de Keycloak) | Tema GMS en español y proveedores sociales (Discord con su ADR) | Capturas de cada página, axe, inicio de sesión de punta a punta; tú pruebas cada proveedor con tus apps OAuth |
 | **6.3** · Pantalla 10 · Portada | Hero A, Producto B, Cómo funciona C, Arquitectura interactiva, Sobre mí, pie, parallax e insignias reales | Capturas frente a las 3 imágenes; Lighthouse; la portada no carga ni el panel ni Three.js |
-| **6.4** · Pantalla 9 · A (Personas y Accesos) | Edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
+| **6.4** · Pantalla 9 · A (Personas y Accesos) | Motor de escenas 3D y Vista 2D, edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
 | **6.5** · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro) | Simulacro, crónica verificada, recibos, desviaciones, almacenamiento con cuotas y limpieza, y salud de las conexiones | Captura frente a `09-b`; romper un hash a propósito en la base de pruebas → «manipulada» |
 | **6.6** · Pantalla 7 · A (Museo y revisión) | Museo 3D, tipos de asset, comparación medida, regla, iluminación, cadena de entrega, dependencias y prioridad, origen y recorrido | Captura frente a `07-a`; pedir «+20 %» y subir la v3 → «✓ cambio cumplido» |
 | **6.7** · Pantalla 7 · B (Optimización) | Vista partida, matriz, generar versión optimizada con opciones, mapa de densidad, conjuntos, rayos X y WebXR | Captura frente a `07-b`; generar la variante de Switch y ver el ahorro real |
@@ -660,18 +660,20 @@ todo lo demás (incidentes, correlación, fantasmas, colaboración, IA).
 
 ---
 
-## Preguntas para ti antes de empezar
+## Decisiones (4 dic 2026)
 
-1. **Subtítulo del pipeline.** La imagen pone «De tu commit a la cancha». ¿Lo dejo así o lo cambio por «Del commit al jugador»?
-2. **IA de respaldo.** Si Ollama está apagado, uso la capa gratuita de Gemini. Solo le mandaría agregados, nunca
-   datos personales. ¿Te parece bien, o prefieres que sin Ollama se use el texto determinista sin IA?
-3. **Apagón de servicio (pantalla 6).** Para apagar contenedores de verdad, propongo un servicio «caos» aparte, que
-   solo puede tocar una lista cerrada de contenedores de prueba y solo con la demo o el perfil de pruebas. La API no
-   tendría acceso a Docker. ¿Vale?
-4. **Bóveda de secretos (pantalla 8).** Opciones: OpenBao autoalojado (un contenedor más) o secretos cifrados con age en
-   PostgreSQL (lo que ya usamos en las copias de seguridad). Recomiendo **age**: es más ligero y no añade otro servicio
-   que vigilar.
-5. **Avatares y elenco.** Te paso los prompts y tú generas las imágenes con ChatGPT o Gemini. ¿De acuerdo?
-6. **Sobre mí.** Necesitaré tu foto, una frase de perfil y los enlaces de LinkedIn, GitHub y contacto que quieras que
-   aparezcan.
-7. **«Activos del juego»** (imagen 7) o **«Assets del juego»** (como dice el resto de la app): ¿cuál prefieres?
+Respuestas de Darío a las preguntas del plan:
+
+1. **Subtítulo del pipeline:** «Del commit al jugador» (no «De tu commit a la cancha»).
+2. **IA de respaldo:** Gemini (capa gratuita) cuando Ollama está apagado, **solo con datos agregados**. Si no hay
+   ninguna de las dos, texto determinista a partir de los datos.
+3. **Apagón de servicio:** servicio de caos aparte, con una **lista cerrada** de contenedores de prueba. La API no
+   toca Docker.
+4. **Secretos del estudio:** cifrados con **age** en PostgreSQL (sin OpenBao ni Infisical).
+5. **Avatares y elenco:** prompts en `docs/fase-6-prompts.md`; Darío genera las imágenes y yo las recorto y
+   optimizo.
+6. **Sobre mí:** Darío pasa sus datos antes del bloque 6.3.
+7. **«Assets del juego»** (no «Activos del juego»).
+
+Ajuste de orden: el **motor de escenas 3D** y la **Vista 2D** nacen en el bloque 6.4 (el edificio, la primera
+pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una pantalla de verdad.

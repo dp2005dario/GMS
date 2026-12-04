@@ -23,6 +23,9 @@ import { can } from "./permissions";
 import { PLATFORMS, type Platform } from "./platforms";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar, type Env } from "./components/Topbar";
+import { addNotice, markAllRead, SCREENS, screenShortcut, type Notice, type Tone } from "./shell";
+
+let noticeSeq = 0;
 
 export default function StudioApp() {
   return (
@@ -73,6 +76,15 @@ function Studio() {
   const [configVersion, setConfigVersion] = useState(0);
   const [teamVersion, setTeamVersion] = useState(0);
   const { toasts, push } = useToasts();
+  // Avisos de la campana: lo que pasa en el estudio durante esta sesión (además del aviso flotante).
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const announce = useCallback(
+    (tone: Tone, text: string) => {
+      push(tone, text);
+      setNotices((list) => addNotice(list, { id: ++noticeSeq, tone, text, at: new Date().toISOString() }));
+    },
+    [push],
+  );
 
   const studio = studios?.find((s) => s.slug === studioSlug) ?? studios?.[0] ?? null;
   const game = games?.find((g) => g.slug === gameSlug) ?? games?.[0] ?? null;
@@ -117,40 +129,61 @@ function Studio() {
   }, []);
 
   useEffect(() => {
+    let previous: string | null = null;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((v) => !v);
+        return;
+      }
+      // «G, letra» cambia de pantalla, salvo si se está escribiendo
+      const target = e.target as HTMLElement | null;
+      const typing = target?.closest("input, textarea, select, [contenteditable='true']");
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const screen = screenShortcut(previous, e.key);
+      previous = e.key;
+      if (screen) {
+        previous = null;
+        window.dispatchEvent(new CustomEvent("gms:screen", { detail: screen.tab }));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // El atajo «G, letra» llega como evento: aquí se sabe el estudio y el juego actuales
+  useEffect(() => {
+    const go = (e: Event) => {
+      if (studio && game) navigate(`/${studio.slug}/${game.slug}/${(e as CustomEvent<string>).detail}`);
+    };
+    window.addEventListener("gms:screen", go);
+    return () => window.removeEventListener("gms:screen", go);
+  }, [studio, game, navigate]);
+
   // Tiempo real: lo que pasa en el estudio (también desde la CLI o desde otro compañero) llega al instante.
   useStudioEvents(studio?.id, (event) => {
     const p = event.payload as { number?: number; platform?: Platform; name?: string };
     if (event.resource_type === "build") {
       setBuildsVersion((v) => v + 1);
-      if (event.type === "build.uploaded") push("stable", `Build #${p.number} subida y verificada`);
-      if (event.type === "build.rejected") push("problem", "Una build no pasó la verificación de tamaño");
+      if (event.type === "build.uploaded") announce("stable", `Build #${p.number} subida y verificada`);
+      if (event.type === "build.rejected") announce("problem", "Una build no pasó la verificación de tamaño");
       if (event.type === "build.registered" && p.platform)
-        push("info", `Build #${p.number} registrada para ${PLATFORMS[p.platform].title}`);
+        announce("info", `Build #${p.number} registrada para ${PLATFORMS[p.platform].title}`);
     }
     if (event.resource_type === "game" && studio) {
       api.games(studio.id).then(setGames);
-      if (event.type === "game.created") push("growing", `Nuevo juego: ${p.name}`);
+      if (event.type === "game.created") announce("growing", `Nuevo juego: ${p.name}`);
     }
     if (event.type === "studio.updated") api.studios().then(setStudios);
     if (event.resource_type === "member" || event.resource_type === "invitation") {
       setTeamVersion((v) => v + 1);
       const m = event.payload as { name?: string; role?: string };
-      if (event.type === "member.joined") push("growing", `${m.name ?? "Alguien"} entró en el equipo`);
+      if (event.type === "member.joined") announce("growing", `${m.name ?? "Alguien"} entró en el equipo`);
       // Si el cambio es sobre mí (rol, juegos, fecha), recargo mis estudios para ver el acceso nuevo
       if (event.type === "member.updated" || event.type === "member.removed") api.studios().then(setStudios);
     }
     if (event.type === "access.expired") {
-      push("problem", `Tu pase en ${studio?.name ?? "el estudio"} ha caducado`);
+      announce("problem", `Tu pase en ${studio?.name ?? "el estudio"} ha caducado`);
       api.studios().then(setStudios);
       navigate("/", { replace: true });
     }
@@ -158,30 +191,30 @@ function Studio() {
       setDeploysVersion((v) => v + 1);
       const d = event.payload as { version?: string; percent?: number; automatic?: boolean; reasons?: string[] };
       if (event.type === "deploy.rolled_back")
-        push("problem", `${d.automatic ? "GMS revirtió" : "Revertido"} v${d.version}${d.reasons?.[0] ? `: ${d.reasons[0]}` : ""}`);
-      if (event.type === "deploy.advanced") push("growing", `v${d.version} sana: ahora al ${d.percent} % de los jugadores`);
-      if (event.type === "deploy.completed") push("stable", `v${d.version} completada: ya es la versión estable`);
+        announce("problem", `${d.automatic ? "GMS revirtió" : "Revertido"} v${d.version}${d.reasons?.[0] ? `: ${d.reasons[0]}` : ""}`);
+      if (event.type === "deploy.advanced") announce("growing", `v${d.version} sana: ahora al ${d.percent} % de los jugadores`);
+      if (event.type === "deploy.completed") announce("stable", `v${d.version} completada: ya es la versión estable`);
     }
     if (event.resource_type === "asset") {
       setAssetsVersion((v) => v + 1);
       const a = event.payload as { name?: string; number?: number; like?: string; to?: string };
-      if (event.type === "asset.processed") push("growing", `«${a.name}» v${a.number} procesado`);
-      if (event.type === "asset.processing_failed") push("problem", `No se pudo procesar «${a.name}»`);
-      if (event.type === "asset.duplicate_suspected") push("info", `«${a.name}» se parece mucho a «${a.like}»`);
+      if (event.type === "asset.processed") announce("growing", `«${a.name}» v${a.number} procesado`);
+      if (event.type === "asset.processing_failed") announce("problem", `No se pudo procesar «${a.name}»`);
+      if (event.type === "asset.duplicate_suspected") announce("info", `«${a.name}» se parece mucho a «${a.like}»`);
     }
     if (event.resource_type === "bug_report") {
       setReportsVersion((v) => v + 1);
       const r = event.payload as { number?: number; title?: string; severity?: string; reporter?: string | null };
       if (event.type === "bug.reported")
-        push(r.severity === "critical" || r.severity === "high" ? "problem" : "info", `Bug #${r.number}: ${r.title}`);
+        announce(r.severity === "critical" || r.severity === "high" ? "problem" : "info", `Bug #${r.number}: ${r.title}`);
     }
     if (event.resource_type === "config") {
       setConfigVersion((v) => v + 1);
       const changes = (event.payload as { changes?: Record<string, unknown> }).changes ?? {};
-      if (event.type === "config.proposed") push("info", "Un cambio de LiveOps espera la segunda llave");
+      if (event.type === "config.proposed") announce("info", "Un cambio de LiveOps espera la segunda llave");
       if (event.type === "config.changed" || event.type === "config.approved")
-        push("growing", `LiveOps: ${Object.keys(changes).length} valor(es) cambiados en vivo`);
-      if (event.type === "config.reverted") push("info", "Configuración revertida");
+        announce("growing", `LiveOps: ${Object.keys(changes).length} valor(es) cambiados en vivo`);
+      if (event.type === "config.reverted") announce("info", "Configuración revertida");
     }
   });
 
@@ -196,23 +229,33 @@ function Studio() {
 
   const commands = useMemo<Command[]>(
     () => [
-      ...(games ?? []).map((g) => ({ id: g.id, label: g.name, hint: "Juego", run: () => openGame(g) })),
-      ...(can(studio, "games.manage")
-        ? [{ id: "new-game", label: "Conectar juego", hint: "Acción", run: () => setNewGame(true) }]
+      ...(game && studio
+        ? SCREENS.map((s) => ({
+            id: `screen-${s.tab}`,
+            label: s.title,
+            group: "Pantallas",
+            hint: game.name,
+            keys: ["G", s.key],
+            run: () => navigate(`/${studio.slug}/${game.slug}/${s.tab}`),
+          }))
         : []),
-      { id: "settings", label: "Ajustes del estudio", hint: "Acción", run: () => setSettings(true) },
+      ...(games ?? []).map((g) => ({ id: g.id, label: g.name, group: "Juegos", run: () => openGame(g) })),
+      ...(can(studio, "games.manage")
+        ? [{ id: "new-game", label: "Conectar juego", group: "Acciones", run: () => setNewGame(true) }]
+        : []),
+      { id: "settings", label: "Ajustes del estudio", group: "Acciones", run: () => setSettings(true) },
       ...(can(studio, "team.view")
-        ? [{ id: "team", label: "Equipo, invitaciones y permisos", hint: "Estudio", run: () => navigate(`/${studio?.slug}/equipo`) }]
+        ? [{ id: "team", label: "Equipo, invitaciones y permisos", group: "Acciones", run: () => navigate(`/${studio?.slug}/equipo`) }]
         : []),
       ...(["dev", "qa", "prod"] as Env[]).map((e) => ({
         id: `env-${e}`,
         label: `Cambiar a ${e}`,
-        hint: "Entorno",
+        group: "Entorno",
         run: () => changeEnv(e),
       })),
-      { id: "logout", label: "Cerrar sesión", hint: "Cuenta", run: () => logout() },
+      { id: "logout", label: "Cerrar sesión", group: "Cuenta", run: () => logout() },
     ],
-    [games, openGame, navigate, studio],
+    [games, game, openGame, navigate, studio],
   );
 
   let content;
@@ -290,6 +333,9 @@ function Studio() {
         onEnv={changeEnv}
         onStudio={(s) => navigate(`/${s.slug}`)}
         onSearch={() => setPalette(true)}
+        notices={notices}
+        onSettings={() => setSettings(true)}
+        onReadNotices={() => setNotices(markAllRead)}
       />
       <Sidebar
         games={games ?? []}

@@ -12,3 +12,6 @@ dist/
 apps/web/public/assets/meshy/*.glb
 apps/web/public/assets/sketchfab/*.glb
 *.descargando
+
+# Capturas de comprobación de la fase 6 (imagen asentada al lado de GMS); no se suben
+/capturas/

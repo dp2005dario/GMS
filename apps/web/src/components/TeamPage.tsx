@@ -21,6 +21,7 @@ import { can } from "../permissions";
 import { teamApi } from "../teamApi";
 import { Modal } from "./Dialogs";
 import { CopyIcon, PlusIcon } from "./Icons";
+import { ScreenHeader } from "./ScreenHeader";
 import type { Toast } from "./Toasts";
 
 type ToastTone = Toast["tone"];
@@ -104,34 +105,39 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
 
   return (
     <section className="panel team">
-      <div className="panel-header">
-        <div className="title-card">
-          <h1>Equipo de {studio.name}</h1>
-          <p className="muted">
+      <ScreenHeader
+        icon="team"
+        title={`Equipo de ${studio.name}`}
+        subtitle={
+          <>
             {members ? `${members.length} personas · ${passes} con pase de freelance` : "Cargando…"}
             {lead && invitations ? ` · ${pending} invitaciones pendientes` : ""}
-          </p>
-        </div>
-        <div className="platform-tabs" role="tablist" aria-label="Sección">
-          {(
-            [
-              ["members", "Miembros"],
-              ...(lead ? [["invitations", "Invitaciones"]] : []),
-              ["matrix", "Permisos"],
-              ["chronicle", "Crónica"],
-            ] as [Tab, string][]
-          ).map(([key, label]) => (
-            <button key={key} role="tab" className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
-              {label}
+          </>
+        }
+        center={
+          <div className="platform-tabs" role="tablist" aria-label="Sección">
+            {(
+              [
+                ["members", "Miembros"],
+                ...(lead ? [["invitations", "Invitaciones"]] : []),
+                ["matrix", "Permisos"],
+                ["chronicle", "Crónica"],
+              ] as [Tab, string][]
+            ).map(([key, label]) => (
+              <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        }
+        right={
+          lead && (
+            <button className="primary invite-button" onClick={() => setInviting(true)}>
+              <PlusIcon size={16} /> Invitar
             </button>
-          ))}
-        </div>
-        {lead && (
-          <button className="primary invite-button" onClick={() => setInviting(true)}>
-            <PlusIcon size={16} /> Invitar
-          </button>
-        )}
-      </div>
+          )
+        }
+      />
       {error && <div className="notice problem">{error}</div>}
 
       {tab === "members" && (

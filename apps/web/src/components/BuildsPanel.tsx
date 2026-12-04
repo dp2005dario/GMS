@@ -53,11 +53,11 @@ export function BuildsPanel({ studio, game, refreshKey }: Props) {
       <div className="toolbar">
         <p>{builds ? `${builds.length} builds · ${uploaded} subidas` : "Cargando builds…"}</p>
         <div className="platform-tabs" role="tablist" aria-label="Plataforma">
-          <button className={platform === "all" ? "active" : ""} onClick={() => setPlatform("all")}>
+          <button role="tab" aria-selected={platform === "all"} className={platform === "all" ? "active" : ""} onClick={() => setPlatform("all")}>
             Todas
           </button>
           {PLATFORM_ORDER.filter((p) => game.platforms.includes(p)).map((p) => (
-            <button key={p} className={platform === p ? "active" : ""} onClick={() => setPlatform(p)}>
+            <button key={p} role="tab" aria-selected={platform === p} className={platform === p ? "active" : ""} onClick={() => setPlatform(p)}>
               <PlatformLogo platform={p} />
               {PLATFORMS[p].title}
             </button>

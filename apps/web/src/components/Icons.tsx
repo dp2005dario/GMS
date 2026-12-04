@@ -70,3 +70,47 @@ export const TeamIcon = ({ size = 18 }: Props) => (
     <path d="M16.5 14.4c2.4.1 4 1.5 4.5 4.1" />
   </svg>
 );
+
+// ---------- Iconos de las pantallas (cabecera de cada pantalla, fase 6) ----------
+export const LayersIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+    <path d="m3 12.5 9 5 9-5" />
+    <path d="m3 16.5 9 5 9-5" />
+  </svg>
+);
+export const RocketIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M5 15c-1.5 1.3-2 4-2 6 2 0 4.7-.5 6-2" />
+    <path d="M9 18 6 15c1-4 4-11 15-12-1 11-8 14-12 15Z" />
+    <circle cx="15" cy="9" r="1.8" />
+  </svg>
+);
+export const GamepadIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M7 7h10a5 5 0 0 1 4.9 6l-.8 3.6a2.4 2.4 0 0 1-4.2 1L15.2 16H8.8l-1.7 1.6a2.4 2.4 0 0 1-4.2-1L2.1 13A5 5 0 0 1 7 7Z" />
+    <path d="M7.5 10.5v3M6 12h3" />
+    <circle cx="16" cy="11" r=".6" />
+    <circle cx="17.5" cy="13" r=".6" />
+  </svg>
+);
+export const AlertIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+    <path d="M12 9v4.5M12 17h.01" />
+  </svg>
+);
+export const CityIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="M3 21h18" />
+    <path d="M5 21V9l5-3v15" />
+    <path d="M10 21V4l6 3v14" />
+    <path d="M16 21v-9l4 2v7" />
+  </svg>
+);
+export const CubeIcon = ({ size = 18 }: Props) => (
+  <svg {...base(size)}>
+    <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+    <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
+  </svg>
+);
