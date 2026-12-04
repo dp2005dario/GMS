@@ -36,7 +36,7 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 5 · Bloque 1 · Museo de assets: motor glTF-Transform, presupuestos por plataforma, optimización a KTX2/meshopt, CLIP + pgvector, revisión anclada, CLI `gms asset`, pestaña web (ADR 0012) | ✅ |
 | 5 · Bloque 2 · Equipo: invitaciones por enlace (sha256, un solo uso), pases de freelance por juegos y fecha aplicados en RLS, matriz de permisos única (`app/permissions.py`), crónica filtrable (ADR 0013) | ✅ |
 | 5 · Bloque 3 · Portada provisional en `/` sin sesión (`components/Landing.tsx`, contenido en `landing.ts`); el panel se carga aparte (`StudioApp.tsx`, lazy). **Fase 5 cerrada** | ✅ |
-| 6 · Las 10 pantallas idénticas a las imágenes asentadas + tema de Keycloak en estilo GMS y en español | ⚪ |
+| 6 · Las 10 pantallas idénticas a las imágenes asentadas + tema de Keycloak en estilo GMS y en español. Plan por bloques en `docs/fase-6.md` (pendiente de revisión) | ⚪ |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
 ## Arquitectura
