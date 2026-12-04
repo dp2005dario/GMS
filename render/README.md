@@ -29,3 +29,20 @@ $B -b --factory-startup -P render/comun/comparar.py -- docs/pantallas/imagenes/0
 - Una pared «maciza» del contorno se hace como banda (curva con extrusión y Solidify), no como prisma: el prisma
   entierra la planta.
 - Rutas en los scripts: Blender no resuelve las relativas igual que la shell; usar siempre `Path(...).resolve()`.
+- Con varias capas de vista, el compositor y el guardado escriben la primera, no la que se acaba de preparar: las
+  pasadas (póster, máscara, ascensor) cambian las marcas de la única capa (`capas.py:capa`).
+- `use_persistent_data` con varias pasadas agotó la memoria de la GPU: en `capas.py` va apagado.
+
+## Estado (5 dic 2026, en pausa)
+- `edificio/escena.py`: hecho y comparado con `09-equipo-a-accesos.png`.
+  - Ya tiene: encuadre, plantas abiertas con su neón y su ambiente, azotea con cartel, antena y parabólica, torre del
+    ascensor, plaza y ciudad.
+  - Falta: personas (Mixamo), más detalle en los interiores y el bucle de vídeo.
+- `edificio/capas.py`: póster y anclas comprobados.
+  - Máscara: aún salen valores en el fondo.
+  - Fotogramas de la cabina: salían vacíos. La corrección (una sola capa de vista) está escrita pero sin probar.
+- Pendiente:
+  - el vídeo en bucle;
+  - los primeros planos;
+  - la capa web (vídeo, máscara con WebGL2, carteles, ascensor con su pantallita);
+  - la comparación final con su checklist.
