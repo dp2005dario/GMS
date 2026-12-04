@@ -218,6 +218,7 @@ describe("servidor", () => {
       storage,
     );
     expect(out.glb_key).toBe("studios/s/assets/a/v1/original.glb");
+    expect(out.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(out.normalized_is_original).toBe(true);
     expect(storage.objects.get(out.thumbnail_key)?.type).toBe("image/webp");
     expect(out.variants.map((v) => v.platform)).toEqual(["switch", "web"]);

@@ -9,6 +9,7 @@
  * millón de triángulos ocupa ~2 GB mientras se optimiza.
  */
 
+import { createHash } from "node:crypto";
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { access } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -164,6 +165,8 @@ export async function handleProcess(request: ProcessRequest, storage: Storage) {
       });
     }
     return {
+      // El worker de Python lo compara con el declarado al subir: así se detecta una subida corrupta
+      sha256: createHash("sha256").update(original).digest("hex"),
       glb_key: glbKey,
       glb_bytes: result.glb.byteLength,
       normalized_is_original: result.normalizedIsOriginal,

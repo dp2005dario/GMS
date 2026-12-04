@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -236,3 +236,108 @@ class RolloutCheck(Base):
     action: Mapped[str] = mapped_column(String(12))
     reasons: Mapped[list] = mapped_column(JSONB, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- Assets (museo) ----------
+# Los embeddings de CLIP (image_embedding, text_embedding) no se mapean: se leen y escriben con SQL
+# (CAST(:v AS vector)), así no hace falta registrar el tipo «vector» en asyncpg.
+
+ASSET_KINDS = ("character", "prop", "environment", "vehicle", "weapon")
+REVIEW_STATUSES = ("wip", "review", "approved", "changes_requested")
+
+
+class Asset(Base):
+    __tablename__ = "assets"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    game_id: Mapped[UUID | None] = mapped_column(ForeignKey("games.id"))
+    name: Mapped[str] = mapped_column(String(80))
+    slug: Mapped[str] = mapped_column(String(60))
+    kind: Mapped[str] = mapped_column(String(20))
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    description: Mapped[str | None] = mapped_column(String(500))
+    license: Mapped[str | None] = mapped_column(String(60))
+    author: Mapped[str | None] = mapped_column(String(200))
+    source_url: Mapped[str | None] = mapped_column(String(300))
+    review_status: Mapped[str] = mapped_column(String(20), default="wip")
+    current_version: Mapped[int] = mapped_column(default=0)
+    platform_status: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssetVersion(Base):
+    __tablename__ = "asset_versions"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    asset_id: Mapped[UUID] = mapped_column(ForeignKey("assets.id"))
+    number: Mapped[int]
+    status: Mapped[str] = mapped_column(String(20))
+    source_format: Mapped[str] = mapped_column(String(8))
+    filename: Mapped[str] = mapped_column(String(200))
+    original_key: Mapped[str] = mapped_column(String(300))
+    original_bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[str] = mapped_column(String(64))
+    note: Mapped[str | None] = mapped_column(String(500))
+    glb_key: Mapped[str | None] = mapped_column(String(300))
+    glb_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    thumbnail_key: Mapped[str | None] = mapped_column(String(300))
+    stats: Mapped[dict | None] = mapped_column(JSONB)
+    validation: Mapped[dict | None] = mapped_column(JSONB)
+    checks: Mapped[list] = mapped_column(JSONB, default=list)
+    diff: Mapped[list] = mapped_column(JSONB, default=list)
+    similar: Mapped[list] = mapped_column("similar_assets", JSONB, default=list)
+    error: Mapped[str | None] = mapped_column(String(500))
+    attempts: Mapped[int] = mapped_column(default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    uploaded_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AssetVariant(Base):
+    __tablename__ = "asset_variants"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    version_id: Mapped[UUID] = mapped_column(ForeignKey("asset_versions.id"))
+    platform: Mapped[str] = mapped_column(String(20))
+    glb_key: Mapped[str] = mapped_column(String(300))
+    glb_bytes: Mapped[int] = mapped_column(BigInteger)
+    thumbnail_key: Mapped[str | None] = mapped_column(String(300))
+    stats: Mapped[dict] = mapped_column(JSONB)
+    lods: Mapped[list] = mapped_column(JSONB, default=list)
+    steps: Mapped[list] = mapped_column(JSONB, default=list)
+    warnings: Mapped[list] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssetReview(Base):
+    __tablename__ = "asset_reviews"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    asset_id: Mapped[UUID] = mapped_column(ForeignKey("assets.id"))
+    version_number: Mapped[int]
+    author_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str | None] = mapped_column(String(2000))
+    from_status: Mapped[str | None] = mapped_column(String(20))
+    to_status: Mapped[str | None] = mapped_column(String(20))
+    anchor: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssetBudget(Base):
+    __tablename__ = "asset_budgets"
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), primary_key=True)
+    platform: Mapped[str] = mapped_column(String(20), primary_key=True)
+    max_triangles: Mapped[int]
+    max_vertices: Mapped[int]
+    max_materials: Mapped[int]
+    max_texture_memory: Mapped[int] = mapped_column(BigInteger)
+    max_texture_size: Mapped[int]
+    max_bones: Mapped[int]
+    max_file_bytes: Mapped[int] = mapped_column(BigInteger)
+    updated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

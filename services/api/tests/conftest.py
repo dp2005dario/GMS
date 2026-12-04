@@ -58,6 +58,19 @@ class FakeStorage:
     def get_object(self, key: str) -> bytes | None:
         return self.blobs.get(key)
 
+    def stream_object(self, key: str):
+        blob = self.blobs.get(key)
+        if blob is None:
+            return None
+        return iter([blob[i : i + 1024] for i in range(0, len(blob), 1024)] or [b""])
+
+    def delete_prefix(self, prefix: str) -> int:
+        keys = [k for k in self.objects if k.startswith(prefix)]
+        for key in keys:
+            self.objects.pop(key, None)
+            self.blobs.pop(key, None)
+        return len(keys)
+
 
 FAKE_STORAGE = FakeStorage()
 

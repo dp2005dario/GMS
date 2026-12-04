@@ -9,7 +9,7 @@ from app import demo, events, health, storage, tracing
 from app.auth import current_user
 from app.config import settings
 from app.models import User
-from app.routers import builds, demo_router, deploys, games, liveops, qa, runtime, studios, telemetry
+from app.routers import assets, builds, demo_router, deploys, games, liveops, qa, runtime, studios, telemetry
 from app.schemas import UserOut
 
 log = logging.getLogger("gms")
@@ -59,7 +59,7 @@ app = FastAPI(
         "Game Management System architected for Pipeline Integration of Upcoming Titles.\n\n"
         "Pulsa **Authorize** para iniciar sesión o crear una cuenta."
     ),
-    version="0.10.0",
+    version="0.11.0",
     swagger_ui_init_oauth={
         "clientId": settings.oidc_client_id,
         "usePkceWithAuthorizationCodeGrant": True,
@@ -96,6 +96,7 @@ app.include_router(qa.router)
 app.include_router(deploys.router)
 app.include_router(telemetry.router)
 app.include_router(runtime.router)
+app.include_router(assets.router)
 app.include_router(demo_router.router)
 
 

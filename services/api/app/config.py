@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     whisper_model: str = "small"
     whisper_cache: str | None = None
     check_timeout_s: float = 2.0
+    # Museo de assets: motor Node (worker-assets) y servicio de embeddings CLIP del worker de IA
+    assets_engine_url: str = "http://worker-assets:8082"
+    assets_engine_timeout_s: float = 900
+    ai_worker_url: str = "http://worker-ai:8083"
+    embed_timeout_s: float = 5.0
+    clip_cache: str | None = None
+    # Similitud (coseno de CLIP) a partir de la cual dos assets se consideran posibles duplicados
+    duplicate_threshold: float = 0.95
 
     # Keycloak (OpenID Connect)
     # Emisor tal como lo ve el navegador: es el valor "iss" de los tokens.

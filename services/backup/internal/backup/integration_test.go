@@ -82,8 +82,12 @@ func seed(t *testing.T, admin string) {
 		"CREATE ROLE "+backupRole+" LOGIN PASSWORD '"+backupPass+"' BYPASSRLS CREATEDB",
 		"GRANT pg_read_all_data TO "+backupRole,
 	)
+	// Una extensión que solo crea un superusuario, como pgvector en GMS: la plantilla de las bases nuevas
+	// la trae (lo hace la migración 0010) y su comentario no debe romper la restauración de comprobación.
+	mustExec(t, pg.WithDB(admin, "template1"), "CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
 	src := pg.WithDB(admin, srcDB)
 	mustExec(t, src,
+		`CREATE EXTENSION IF NOT EXISTS pg_stat_statements`,
 		`CREATE TABLE studios (id uuid PRIMARY KEY, name text NOT NULL)`,
 		`CREATE TABLE audit_log (studio_id uuid REFERENCES studios, seq bigint, hash text, PRIMARY KEY (studio_id, seq))`,
 		`CREATE TABLE games (id serial PRIMARY KEY, studio_id uuid REFERENCES studios, title text)`,

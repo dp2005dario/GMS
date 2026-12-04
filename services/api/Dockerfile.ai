@@ -1,14 +1,17 @@
-# Worker de IA: transcribe las notas de voz de los reportes de bugs con Whisper (en local, sin servicios externos).
+# Worker de IA: notas de voz (Whisper) y museo de assets (cola, CLIP y servicio de embeddings), todo en local.
 FROM python:3.12-slim
 
 WORKDIR /srv
+# PyTorch solo para CPU (el de serie trae CUDA y pesa ~3 GB más)
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 COPY pyproject.toml .
 COPY app ./app
 RUN pip install --no-cache-dir ".[ai]"
 
 RUN useradd --create-home gms && mkdir -p /models && chown gms /models
 USER gms
-# El modelo se descarga la primera vez en este volumen y se reutiliza después
-ENV WHISPER_CACHE=/models
+# Los modelos (Whisper ~500 MB, CLIP ~600 MB) se descargan la primera vez en este volumen y se reutilizan
+ENV WHISPER_CACHE=/models CLIP_CACHE=/models/clip HF_HOME=/models/hf
 
-CMD ["python", "-m", "app.workers.transcribe"]
+EXPOSE 8083
+CMD ["python", "-m", "app.workers.main"]

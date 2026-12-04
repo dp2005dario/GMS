@@ -167,7 +167,9 @@ func DumpGlobals(ctx context.Context, dbURL string, w io.Writer) error {
 }
 
 type RestoreOptions struct {
-	// Para la comprobación en una base temporal: los objetos pasan a ser del rol que restaura.
+	// Para la comprobación en una base temporal: los objetos pasan a ser del rol que restaura y no se
+	// restauran los comentarios (el de una extensión, como pgvector, exige ser su dueño; la comprobación
+	// compara datos, no comentarios). Las extensiones las trae la plantilla (template1, ver migración 0010).
 	NoOwner bool
 }
 
@@ -175,7 +177,7 @@ type RestoreOptions struct {
 func Restore(ctx context.Context, dbURL string, r io.Reader, opts RestoreOptions) error {
 	args := []string{"--exit-on-error", "--single-transaction"}
 	if opts.NoOwner {
-		args = append(args, "--no-owner", "--no-privileges")
+		args = append(args, "--no-owner", "--no-privileges", "--no-comments")
 	}
 	return run(ctx, "pg_restore", dbURL, args, r, io.Discard)
 }

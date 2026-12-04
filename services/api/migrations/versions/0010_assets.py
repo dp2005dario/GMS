@@ -4,7 +4,8 @@
 - `asset_versions`: cada archivo subido. El original se guarda tal cual; el worker lo normaliza a GLB y saca
   su ficha técnica, su miniatura y sus embeddings (CLIP) para la búsqueda en lenguaje natural.
 - `asset_variants`: la versión optimizada para cada plataforma cuyo presupuesto no cumple el original.
-- `asset_reviews`: comentarios y decisiones de revisión.
+- `asset_reviews`: comentarios y decisiones de revisión (un comentario puede ir anclado a un ángulo de cámara
+  y un fotograma de la animación, para volver exactamente a lo que se comentó).
 - `asset_budgets`: límites por tipo × plataforma que el estudio cambia respecto a los de serie.
 
 Los embeddings usan pgvector (imagen `pgvector/pgvector:pg17`).
@@ -12,6 +13,10 @@ Los embeddings usan pgvector (imagen `pgvector/pgvector:pg17`).
 Revision ID: 0010
 Revises: 0009
 """
+
+import logging
+import os
+import threading
 
 from alembic import op
 
@@ -30,8 +35,44 @@ def execute_all(block: str) -> None:
             op.execute(statement)
 
 
+def vector_in_template1() -> None:
+    """pgvector también en template1, de la que se copian las bases nuevas.
+
+    El servicio de copias comprueba cada copia restaurándola en una base temporal con el rol `gms_backup`,
+    que no es superusuario y no puede crear la extensión: si la base nueva ya la trae, la restauración pasa.
+    Va en su propia conexión (y su propio hilo, porque Alembic ya corre dentro de un bucle asyncio).
+    """
+    import asyncio
+    from urllib.parse import urlsplit
+
+    import asyncpg
+
+    url = os.environ.get("DATABASE_URL", "")
+    if not url:
+        return
+    template_url = urlsplit(url)._replace(path="/template1").geturl()
+
+    async def go() -> None:
+        conn = await asyncpg.connect(template_url)
+        try:
+            await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        finally:
+            await conn.close()
+
+    def run() -> None:
+        try:
+            asyncio.run(go())
+        except Exception as exc:  # noqa: BLE001 - sin esto solo falla la comprobación de copias, que avisa
+            logging.getLogger("alembic").warning("No se pudo instalar pgvector en template1: %s", exc)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    thread.join()
+
+
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    vector_in_template1()
     execute_all(f"""
         CREATE TABLE assets (
             id uuid PRIMARY KEY,
@@ -41,6 +82,11 @@ def upgrade() -> None:
             slug varchar(60) NOT NULL,
             kind varchar(20) NOT NULL CHECK (kind IN ({KINDS})),
             tags text[] NOT NULL DEFAULT '{{}}',
+            description varchar(500),
+            -- Procedencia y licencia (los assets de terceros deben citar a su autor)
+            license varchar(60),
+            author varchar(200),
+            source_url varchar(300),
             review_status varchar(20) NOT NULL DEFAULT 'wip'
                 CHECK (review_status IN ('wip','review','approved','changes_requested')),
             current_version integer NOT NULL DEFAULT 0,
@@ -65,6 +111,7 @@ def upgrade() -> None:
             status varchar(20) NOT NULL
                 CHECK (status IN ('pending_upload','pending','ready','failed')),
             source_format varchar(8) NOT NULL CHECK (source_format IN ('glb','gltf','fbx')),
+            filename varchar(200) NOT NULL,
             original_key varchar(300) NOT NULL,
             original_bytes bigint NOT NULL CHECK (original_bytes > 0),
             sha256 char(64) NOT NULL,
@@ -74,12 +121,16 @@ def upgrade() -> None:
             thumbnail_key varchar(300),
             stats jsonb,
             validation jsonb,
+            checks jsonb NOT NULL DEFAULT '[]',
             diff jsonb NOT NULL DEFAULT '[]',
-            similar jsonb NOT NULL DEFAULT '[]',
+            -- Posibles duplicados (CLIP). «similar» a secas es palabra reservada en SQL
+            similar_assets jsonb NOT NULL DEFAULT '[]',
             image_embedding vector(512),
             text_embedding vector(512),
             error varchar(500),
             attempts integer NOT NULL DEFAULT 0,
+            -- El worker «alquila» la versión mientras la procesa: si se cae, el alquiler caduca y otro la retoma
+            locked_until timestamptz,
             uploaded_by uuid REFERENCES users(id),
             created_at timestamptz NOT NULL DEFAULT now(),
             uploaded_at timestamptz,
@@ -92,7 +143,9 @@ def upgrade() -> None:
             WHERE status <> 'pending_upload';
         -- La cola del worker: solo las pendientes, por orden de llegada
         CREATE INDEX asset_versions_queue_idx ON asset_versions (uploaded_at) WHERE status = 'pending';
+        CREATE INDEX asset_versions_asset_idx ON asset_versions (asset_id, number DESC);
         CREATE INDEX asset_versions_image_idx ON asset_versions USING hnsw (image_embedding vector_cosine_ops);
+        CREATE INDEX asset_versions_text_idx ON asset_versions USING hnsw (text_embedding vector_cosine_ops);
 
         CREATE TABLE asset_variants (
             id uuid PRIMARY KEY,
@@ -105,6 +158,7 @@ def upgrade() -> None:
             stats jsonb NOT NULL,
             lods jsonb NOT NULL DEFAULT '[]',
             steps jsonb NOT NULL DEFAULT '[]',
+            warnings jsonb NOT NULL DEFAULT '[]',
             created_at timestamptz NOT NULL DEFAULT now(),
             UNIQUE (version_id, platform)
         );
@@ -118,6 +172,8 @@ def upgrade() -> None:
             body varchar(2000),
             from_status varchar(20),
             to_status varchar(20),
+            -- Cámara (posición y objetivo), fotograma y punto 3D del comentario
+            anchor jsonb,
             created_at timestamptz NOT NULL DEFAULT now(),
             CHECK (body IS NOT NULL OR to_status IS NOT NULL)
         );

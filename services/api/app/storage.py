@@ -4,6 +4,7 @@ Los archivos grandes (builds, assets, replays) nunca pasan por la API: la API fi
 temporal y el cliente sube o descarga directamente contra el almacenamiento.
 """
 
+from collections.abc import Iterator
 from functools import lru_cache
 from typing import Protocol
 
@@ -21,6 +22,8 @@ class Storage(Protocol):
     def object_size(self, key: str) -> int | None: ...
     def put_object(self, key: str, content: bytes, content_type: str = ...) -> None: ...
     def get_object(self, key: str) -> bytes | None: ...
+    def stream_object(self, key: str) -> Iterator[bytes] | None: ...
+    def delete_prefix(self, prefix: str) -> int: ...
 
 
 class S3Storage:
@@ -76,6 +79,27 @@ class S3Storage:
             if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 return None
             raise
+
+    def stream_object(self, key: str, chunk_size: int = 1024 * 1024) -> Iterator[bytes] | None:
+        """El objeto a trozos (para enviar modelos de decenas de MB sin cargarlos enteros en memoria)."""
+        try:
+            body = self.internal.get_object(Bucket=self.bucket, Key=key)["Body"]
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return None
+            raise
+        return body.iter_chunks(chunk_size)
+
+    def delete_prefix(self, prefix: str) -> int:
+        """Borra todo lo que cuelga de un prefijo (p. ej. los archivos del estudio de demo al restablecerlo)."""
+        deleted = 0
+        paginator = self.internal.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+            keys = [{"Key": item["Key"]} for item in page.get("Contents", [])]
+            if keys:
+                self.internal.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
+                deleted += len(keys)
+        return deleted
 
     def object_size(self, key: str) -> int | None:
         try:

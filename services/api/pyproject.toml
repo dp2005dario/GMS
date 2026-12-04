@@ -25,8 +25,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3", "ruff>=0.8"]
-# Worker de IA (transcripción de notas de voz). Pesa ~200 MB: solo lo instala su imagen.
-ai = ["faster-whisper>=1.1,<2", "av>=11,<16"]
+# Worker de IA (notas de voz con Whisper y búsqueda de assets con CLIP). Pesa ~1 GB: solo lo instala su imagen.
+# torch se instala antes desde el índice de PyTorch para CPU (Dockerfile.ai): la versión con CUDA pesa 3 GB más.
+ai = ["faster-whisper>=1.1,<2", "av>=11,<16", "sentence-transformers>=3.3,<6", "pillow>=11"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
