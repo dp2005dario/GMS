@@ -8,6 +8,7 @@ los extras, aplicando las correcciones anotadas en cada pantalla.
 | --- | --- |
 | `documento-maestro.md` | Resumen oficial: reglas, sistema visual (colores, tipografía), especificación final de cada pantalla con sus correcciones, arquitectura y hoja de ruta. Copia del doc «GMS · Documento maestro» (claude.ai, 1 dic 2026). |
 | `conversacion-diseno.md` | Conversación completa en la que se diseñó cada pantalla: conceptos, prompts, ideas elegidas y descartadas y por qué. Si algo es ambiguo, manda esto. |
+| `anadidos.md` | Peticiones añadidas después de asentar las pantallas (fotos de perfil, inicios de sesión, avatares de la demo). También son obligatorias. |
 | `imagenes/` | Las imágenes asentadas (ChatGPT/Gemini). Nombres: `NN-nombre-estado.png`. |
 
 ## Las 10 pantallas
