@@ -5,3 +5,6 @@ services
 cli
 infra
 **/dist
+# La web no sirve los originales grandes de la demo (los usa la API para sembrar el museo)
+apps/web/public/assets/meshy/*.glb
+apps/web/public/assets/sketchfab/*.glb

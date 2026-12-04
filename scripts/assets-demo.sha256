@@ -1,0 +1,7 @@
+# Originales grandes de la demo: no van en git (ver docs/adr/0012-museo-de-assets.md).
+# Se descargan de la Release «assets-demo-v1» de GitHub con scripts/assets-demo.sh
+# sha256                                                            ruta (desde la raíz del repo)
+722df1d8aeebcd72d47eba8da2a2fba20bdc9bb1e2348d163f816efdb1792c16  apps/web/public/assets/meshy/capitan-tercios-sin-esqueleto.glb
+46967a83b5b3fc00f6d29576265ba97c874e93213b683685338fc4f04009144c  apps/web/public/assets/meshy/capitan-tercios-animado.glb
+777795cdb5dc6beeebd7fca3dc56e32bb20d88a711b0ac5fb2b08d6f4405529b  apps/web/public/assets/sketchfab/mad-a14.glb
+62f228bb798d40f18dc948cfde124ce505eb7054c568befa3cc235367aca3964  apps/web/public/assets/sketchfab/thornwarden.glb

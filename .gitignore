@@ -8,3 +8,7 @@ node_modules/
 dist/
 *.egg-info/
 *.tsbuildinfo
+# Originales grandes de la demo: van en la Release «assets-demo-v1» (sh scripts/assets-demo.sh)
+apps/web/public/assets/meshy/*.glb
+apps/web/public/assets/sketchfab/*.glb
+*.descargando

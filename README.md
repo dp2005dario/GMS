@@ -233,6 +233,17 @@ gms rollback web        # revertir ya
 
 En CI se usa la variable `GMS_TOKEN` en lugar de `gms login`.
 
+## Modelos grandes de la demo
+
+Los originales de Meshy y Sketchfab (hasta 70 MB) no se guardan en git: están adjuntos a la Release
+`assets-demo-v1`. Para tenerlos en local:
+
+```bash
+sh scripts/assets-demo.sh        # descarga los que falten y comprueba su sha256
+```
+
+Sin ellos todo funciona igual; la demo simplemente no los incluye en el museo de assets.
+
 ## Tests
 
 Necesitan un PostgreSQL de pruebas (en CI se levanta solo).
@@ -249,7 +260,7 @@ Los tests comprueban, entre otras cosas, que un estudio no puede ver los datos d
 
 <div align="center">
 
-Modelos 3D de [Kenney](https://kenney.nl) y [KayKit](https://kaylousberg.com) (licencia CC0). La nota de voz de ejemplo de la demo está sintetizada con [Piper](https://github.com/OHF-Voice/piper1-gpl) (voz «davefx», CC0).
+Modelos 3D de [Kenney](https://kenney.nl) y [KayKit](https://kaylousberg.com) (licencia CC0). «Capitán de los Tercios» generado con [Meshy](https://www.meshy.ai) (CC BY 4.0). «[THORNWARDEN — The Armored Grove](https://sketchfab.com/3d-models/thornwarden-the-armored-grove-63be3d4c4d104bdf8fc45462cce8d2ce)» de [Atahan Danaci](https://sketchfab.com/Atahan.Danaci) (CC BY 4.0). «[car concept MAD A14](https://sketchfab.com/3d-models/car-concept-mad-a14-e64f22cef9604f8e9193cd78b07ee87f)» de carmodifier, diseño de Mohammad Ali Derogar (CC BY-NC 4.0, solo uso no comercial). Detalle en los `CREDITOS.md` de `apps/web/public/assets/`. La nota de voz de ejemplo de la demo está sintetizada con [Piper](https://github.com/OHF-Voice/piper1-gpl) (voz «davefx», CC0).
 Proyecto personal de portfolio. Steam, PlayStation y Nintendo Switch son marcas de sus respectivos propietarios; GMS no está afiliado a ellos.
 
 </div>
