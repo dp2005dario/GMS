@@ -1,0 +1,7 @@
+Imágenes asentadas de la fase 6. Nombre: NN-pantalla-estado.png
+- "-a-" y "-b-": las dos imágenes FINALES asentadas de cada pantalla (replicar al 100 %).
+- "-ref-": imagen base del concepto o versión previa (solo apoyo; si difiere, mandan la A/B y la especificación).
+Las correcciones de cada imagen (textos rotos, datos incoherentes, donut prohibido, logos mal, «Rollback» →
+«Revertir configuración» en LiveOps, etc.) están en ../documento-maestro.md y ../conversacion-diseno.md.
+El índice que une cada imagen con su especificación e ideas está en ../README.md.
+Pantalla 10: hero = 10-portada-a (elenco); sección Producto = 10-portada-b (estudio en una pantalla); sección Cómo funciona = 10-portada-c (viaje de una build). En b y c el titular grande es de la sección, no el hero. Todas completas.
