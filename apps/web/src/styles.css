@@ -831,3 +831,76 @@ select { font: inherit; color: var(--text); background: var(--surface); border: 
 .invite-link { min-width: 0; word-break: break-all; padding-right: 110px; }
 .invitation-card { max-width: 520px; }
 .invitation-card .notice { margin: 0; }
+
+/* ---------- Portada (provisional; la definitiva llega en la fase 6) ---------- */
+.landing {
+  min-height: 100%; font-size: 15px;
+  background: radial-gradient(900px 640px at 82% 120px, rgba(139, 123, 255, 0.2), transparent 70%),
+    radial-gradient(700px 480px at 62% 620px, rgba(92, 200, 255, 0.1), transparent 70%);
+  background-repeat: no-repeat;
+}
+html:has(.landing) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html:has(.landing) { scroll-behavior: auto; } }
+.landing-section, #contenido > section { scroll-margin-top: 72px; }
+.landing a { color: var(--cyan); }
+.skip-link { position: absolute; left: 12px; top: -48px; padding: 8px 12px; border-radius: 10px; background: var(--violet); color: #fff !important; z-index: 10; }
+.skip-link:focus { top: 12px; }
+.landing-nav {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 28px; padding: 14px clamp(16px, 4vw, 48px);
+  background: rgba(10, 12, 17, 0.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
+}
+.landing-logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: var(--text) !important; text-decoration: none; }
+.landing-nav nav { display: flex; gap: 22px; }
+.landing-nav nav a { color: var(--text-2); text-decoration: none; font-size: 14px; }
+.landing-nav nav a:hover { color: var(--text); }
+.landing-nav-actions { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.landing-nav-actions .ghost-button { text-decoration: none; color: var(--text-2); }
+.hero {
+  max-width: 1180px; margin: 0 auto; padding: clamp(48px, 9vh, 110px) clamp(16px, 4vw, 48px) 56px;
+}
+.eyebrow { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); }
+.hero h1 { font-size: clamp(40px, 7vw, 76px); line-height: 1.02; letter-spacing: -0.03em; font-weight: 800; margin: 14px 0 20px; max-width: 760px; }
+.gradient { background: linear-gradient(90deg, var(--violet), var(--cyan) 60%, var(--lime)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero-sub { font-size: 18px; max-width: 620px; color: var(--text-2); }
+.full-name { margin-top: 10px; font-size: 13px; color: var(--text-3); font-style: italic; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 30px 0 14px; }
+.big { padding: 13px 22px; font-size: 15px; text-decoration: none; display: inline-flex; align-items: center; }
+a.secondary.big { color: var(--text-2); }
+.hero .hint { font-size: 13px; max-width: 620px; }
+.platforms-row { margin-top: 40px; }
+.platforms-row ul { list-style: none; display: flex; flex-wrap: wrap; gap: 28px; padding: 0; margin: 12px 0 0; }
+.platforms-row li { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 14px; }
+.landing-section { max-width: 1180px; margin: 0 auto; padding: 56px clamp(16px, 4vw, 48px); border-top: 1px solid var(--line); }
+.landing-section h2 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.02em; }
+.landing-section h3 { font-size: 15px; font-weight: 600; margin: 0; }
+.section-sub { margin: 10px 0 26px; max-width: 760px; }
+.screens { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.screen-card { padding: 18px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: rgba(21, 25, 36, 0.6); display: flex; flex-direction: column; gap: 8px; }
+.screen-head { display: flex; align-items: center; gap: 10px; }
+.screen-head .status { margin-left: auto; font-size: 12px; }
+.screen-icon { font-size: 20px; }
+.screen-card p { color: var(--text-2); font-size: 14px; }
+.screen-card .screen-today { color: var(--text-3); font-size: 13px; }
+.journey { list-style: none; padding: 0; margin: 26px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px 28px; }
+.journey li { display: flex; gap: 14px; }
+.journey-n {
+  flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+  color: var(--violet); border: 1.5px solid var(--violet); box-shadow: 0 0 14px rgba(139, 123, 255, 0.3);
+}
+.journey h3 { font-family: var(--mono); font-size: 14px; color: var(--lime); }
+.journey p { margin-top: 4px; font-size: 14px; }
+.architecture { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin: 0; }
+.architecture > div { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(10, 12, 17, 0.5); }
+.architecture dt { font-weight: 600; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.architecture dt .mono { color: var(--cyan); font-weight: 400; }
+.architecture dd { margin: 6px 0 0; color: var(--text-3); font-size: 14px; }
+.closing { text-align: center; }
+.closing .hero-actions { justify-content: center; }
+.landing-footer { max-width: 1180px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 48px) 48px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.landing-footer .legal { font-size: 12px; max-width: 860px; }
+@media (max-width: 720px) {
+  .landing-nav nav { display: none; }
+  .hero-sub { font-size: 16px; }
+}
+/* El violeta de marca (#8b7bff) con texto blanco da 3,3:1; en la portada, uno más oscuro llega a AA (4,9:1) */
+.landing .primary { background: #6a58f0; }

@@ -92,7 +92,7 @@ técnica, antes/después de la optimización, historial de versiones y revisión
 - **Crónica del equipo**: quién hizo qué, filtrable, con la verificación de la cadena de hashes visible.
 - Tests de permisos exhaustivos (incluida la caducidad de pases).
 
-## 3 · Portada (landing)
+## 3 · Portada (landing) ✅ (provisional)
 
 - Página pública en `/` para quien no ha iniciado sesión: qué es GMS, las 10 pantallas/capacidades,
   arquitectura resumida, botones **«Probar la demo · sin registro»**, «Crear cuenta» e «Iniciar sesión»,

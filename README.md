@@ -97,7 +97,7 @@ Las decisiones de diseño están documentadas en [`docs/adr`](docs/adr).
 | 4 · Despliegues graduales con reversión automática, copias de seguridad cifradas y comprobadas, trazas distribuidas (OpenTelemetry + Jaeger) | ✅ Hecha |
 | 5 · Museo de assets: presupuesto por plataforma, optimización automática, búsqueda con IA, revisión anclada | ✅ Hecha |
 | 5 · Equipo: invitaciones por enlace, pases de freelance con caducidad (también en RLS), matriz de permisos, crónica filtrable | ✅ Hecha |
-| 5 · Portada | ⚪ Pendiente |
+| 5 · Portada provisional: qué es GMS, las 10 pantallas, el viaje de una build y la arquitectura, sin Three.js y accesible (axe sin fallos) | ✅ Hecha |
 | 6 · Las 10 pantallas idénticas a los diseños asentados, con todas sus ideas y extras | ⚪ Pendiente |
 
 ## Probar sin registrarse

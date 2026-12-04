@@ -35,7 +35,7 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 4 · Trazas distribuidas: OpenTelemetry → Jaeger, de Caddy a cada consulta, también a través de la outbox (ADR 0011) | ✅ |
 | 5 · Bloque 1 · Museo de assets: motor glTF-Transform, presupuestos por plataforma, optimización a KTX2/meshopt, CLIP + pgvector, revisión anclada, CLI `gms asset`, pestaña web (ADR 0012) | ✅ |
 | 5 · Bloque 2 · Equipo: invitaciones por enlace (sha256, un solo uso), pases de freelance por juegos y fecha aplicados en RLS, matriz de permisos única (`app/permissions.py`), crónica filtrable (ADR 0013) | ✅ |
-| 5 · Bloque 3 · portada (landing) | ⚪ |
+| 5 · Bloque 3 · Portada provisional en `/` sin sesión (`components/Landing.tsx`, contenido en `landing.ts`); el panel se carga aparte (`StudioApp.tsx`, lazy). **Fase 5 cerrada** | ✅ |
 | 6 · Las 10 pantallas idénticas a las imágenes asentadas + tema de Keycloak en estilo GMS y en español | ⚪ |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
@@ -70,7 +70,9 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
   `docs/operaciones/copias-de-seguridad.md`.
 - `cli` — **Go** (cobra). `go install ./cmd/gms`. Comandos: login, init, build push/list, bugs, reproduce,
   deploy, rollout, rollback, asset push/list/search/pull.
-- `apps/web` — React 19 + Vite + react-router 7 + oidc-client-ts + Three.js. Demos en `src/games/`
+- `apps/web` — React 19 + Vite + react-router 7 + oidc-client-ts + Three.js. `App.tsx` solo enruta (portada, `/invitacion`,
+  `/callback`, `/play`); el panel con sesión está en `StudioApp.tsx` y se descarga en diferido: la portada no debe
+  importar nada del panel ni Three.js (lo comprueba la lista de scripts en Playwright). Demos en `src/games/`
   (carreras y mazmorra). Museo: `components/AssetsPanel.tsx` + `AssetDetailView.tsx` + visor `AssetViewer.tsx`
   (meshopt + KTX2; el transcodificador de Basis lo sirve en `/basis/` un plugin de `vite.config.ts`). SDK `sdk/js` (`@gms/sdk`): config con ETag, `track()`, `release()`.
 - `infra/` — docker-compose: postgres (`pgvector/pgvector:pg17-trixie`), redis, storage (**RustFS**, compatible S3; MinIO ya no está en Docker
@@ -105,6 +107,11 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - CI en GitHub Actions (`.github/workflows/ci.yml`): api, ingest, backup, cli, web, compose.
 
 ## Lecciones aprendidas (no repetir)
+
+- El violeta de marca (#8b7bff) con texto blanco da 3,3:1 (no llega a AA): en la portada los botones principales usan
+  #6a58f0 (4,9:1). Comprobar con axe (`@axe-core/playwright`, requiere `browser.newContext()`).
+- Un módulo que se prueba con vitest no puede importar `auth.ts`/`api.ts` (tocan `window`): datos y funciones puras en
+  archivos aparte (`assets.ts`, `team.ts`, `landing.ts`) y las llamadas en `*Api.ts`.
 
 - `col = ANY((SELECT f()))` con una función que devuelve `uuid[]` falla («uuid = uuid[]»): hace falta `::uuid[]`.
 - Quien sale del estudio o es quitado: escribe antes la crónica y luego borra la membresía (si no, RLS ya no deja
