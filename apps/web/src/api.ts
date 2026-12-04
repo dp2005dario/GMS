@@ -161,7 +161,19 @@ export type Telemetry = {
   by_type: Record<string, number>;
   series: TelemetryPoint[];
 };
-export type Me = { id: string; email: string; display_name: string };
+export type Me = {
+  id: string;
+  email: string;
+  display_name: string;
+  /** Foto de perfil servida por la API (null: iniciales sobre su color de persona) */
+  avatar_url: string | null;
+  avatar_source: "provider" | "upload" | "none" | null;
+  /** El visitante de la demo: cuenta compartida, sin foto propia ni borrado */
+  demo: boolean;
+  created_at: string;
+};
+export type StudioRef = { id: string; name: string };
+export type DeletionPlan = { studios_deleted: StudioRef[]; studios_left: StudioRef[]; blockers: StudioRef[] };
 export type Health = { ok: boolean; services: Record<string, { ok: boolean; ms: number }> };
 
 export class ApiError extends Error {
@@ -199,6 +211,9 @@ export async function request<T>(method: string, path: string, body?: unknown, r
 
 export const api = {
   me: () => request<Me>("GET", "/v1/me"),
+  removeAvatar: () => request<Me>("DELETE", "/v1/me/avatar"),
+  deletionPlan: () => request<DeletionPlan>("GET", "/v1/me/deletion"),
+  deleteAccount: () => request<void>("DELETE", "/v1/me"),
   health: () => request<Health>("GET", "/health"),
   studios: () => request<Studio[]>("GET", "/v1/studios"),
   createStudio: (name: string) => request<Studio>("POST", "/v1/studios", { name }),

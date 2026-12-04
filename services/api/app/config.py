@@ -16,6 +16,16 @@ class Settings(BaseSettings):
     storage_secret_key: str = "gmsadmin"
     storage_bucket: str = "gms"
     upload_url_ttl_s: int = 900
+    # Ruta pública de la API detrás de Caddy (para las URL de las fotos de perfil)
+    api_public_path: str = "/api"
+    # Fotos de perfil: hosts de los que se importa el claim `picture` (Google, GitHub, Discord, GitLab, Gravatar)
+    avatar_hosts: tuple[str, ...] = (
+        "googleusercontent.com",
+        "githubusercontent.com",
+        "discordapp.com",
+        "gitlab.com",
+        "gravatar.com",
+    )
     # Publicador de eventos outbox → Redis (se desactiva en los tests)
     events_publisher: bool = True
     # Modo demo «Estudio Cronos (demo)»: acceso sin registro, restablecido cada noche

@@ -24,6 +24,7 @@
     {
       "clientId": "gms-web",
       "name": "GMS",
+      "baseUrl": "http://localhost:8090/",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,

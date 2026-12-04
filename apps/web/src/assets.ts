@@ -101,6 +101,7 @@ export type Review = {
   id: string;
   version_number: number;
   author_name: string | null;
+  author_avatar?: string | null;
   body: string | null;
   from_status: ReviewStatus | null;
   to_status: ReviewStatus | null;

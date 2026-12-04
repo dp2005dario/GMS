@@ -19,6 +19,7 @@ import {
 } from "../team";
 import { can } from "../permissions";
 import { teamApi } from "../teamApi";
+import { Avatar } from "./Avatar";
 import { Modal } from "./Dialogs";
 import { CopyIcon, PlusIcon } from "./Icons";
 import { ScreenHeader } from "./ScreenHeader";
@@ -158,12 +159,17 @@ export function TeamPage({ studio, games, refreshKey, notify }: Props) {
                 return (
                   <tr key={m.user_id} className={m.status === "expired" ? "expired" : ""}>
                     <td>
-                      <div className="strong">
-                        {m.name} {m.you && <span className="chip small">tú</span>}
-                      </div>
-                      <div className="muted small">
-                        {m.email}
-                        {m.note ? ` · ${m.note}` : ""}
+                      <div className="person-cell">
+                        <Avatar name={m.name} photo={m.avatar_url} size={32} />
+                        <div>
+                          <div className="strong">
+                            {m.name} {m.you && <span className="chip small">tú</span>}
+                          </div>
+                          <div className="muted small">
+                            {m.email}
+                            {m.note ? ` · ${m.note}` : ""}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td>{roleLabel(m.role)}</td>
@@ -492,6 +498,7 @@ function Chronicle({
             <span className="seq mono">#{e.seq}</span>
             <div>
               <div>
+                {e.actor_name && <Avatar name={e.actor_name} photo={e.actor_avatar} size={22} />}
                 <b>{e.actor_name ?? "GMS"}</b> {describe(e)}
               </div>
               <div className="muted small">

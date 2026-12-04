@@ -38,6 +38,7 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 5 · Bloque 3 · Portada provisional en `/` sin sesión (`components/Landing.tsx`, contenido en `landing.ts`); el panel se carga aparte (`StudioApp.tsx`, lazy). **Fase 5 cerrada** | ✅ |
 | 6 · Las 10 pantallas idénticas a las imágenes asentadas + tema de Keycloak en estilo GMS y en español. Plan por bloques en `docs/fase-6.md` (decisiones al final); prompts de imágenes en `docs/fase-6-prompts.md` | 🟡 |
 | 6.0 · Marco común: `Topbar` (campana de avisos, ajustes, `Avatar` con color de persona), `ScreenHeader` (título de cada pantalla y cambio de pantalla; sin pestañas), barra de comandos con grupos y teclas, atajo «G + letra», datos puros en `shell.ts` | ✅ |
+| 6.1 · Personas: fotos de perfil (`app/avatars.py`: claim `picture`, subida, 256 px WebP en `avatars/`, URL con clave aleatoria), `Avatar` con foto en barra, equipo, crónica y museo, «Mi perfil» y «Borrar mi cuenta» (`app/accounts.py` + `delete_account` de Keycloak), equipo de la demo ampliado (migración 0012) | ✅ |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
 ## Arquitectura
@@ -113,6 +114,11 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 
 - Fase 6: las clases CSS nuevas del marco llevan el prefijo `shell-` (`.screen-card`, `.screen-head` y `.screen-icon` ya los usa la portada y chocaron). Antes de crear una clase, `grep` en `styles.css`.
 - Comprobación visual de cada bloque: Playwright a 1440×810 con la imagen asentada al lado; las capturas van a `capturas/<bloque>/` (fuera de git).
+- Para iniciar sesión con Keycloak desde Playwright en Docker, entra por `http://localhost:8090` (la regla del resolver lo
+  lleva al anfitrión): `localhost` es un origen seguro y coincide con las `redirectUris`. Por `host.docker.internal` no
+  hay `crypto.subtle` y no se puede hacer PKCE. `prompt=create` no abre el registro en Keycloak 26.0: hay que pulsar «Regístrate».
+- Ajustes del realm que ya existe (el JSON solo se importa la primera vez): `infra/keycloak/clients/sync.sh`.
+- Borrar un estudio entero: `app/studio_data.py` (con la sesión del propietario; lo usan la demo y «Borrar mi cuenta»).
 
 - El violeta de marca (#8b7bff) con texto blanco da 3,3:1 (no llega a AA): en la portada los botones principales usan
   #6a58f0 (4,9:1). Comprobar con axe (`@axe-core/playwright`, requiere `browser.newContext()`).

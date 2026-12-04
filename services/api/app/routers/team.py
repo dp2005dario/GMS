@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import audit
+from app import audit, avatars
 from app.auth import active, current_user, require, studio_member
 from app.db import get_session, set_context
 from app.demo import DEMO_SLUG, VISITOR_SUB
@@ -34,6 +34,7 @@ class MemberOut(BaseModel):
     user_id: UUID
     name: str
     email: str
+    avatar_url: str | None = None
     role: str
     expires_at: datetime | None
     game_ids: list[UUID] | None
@@ -239,6 +240,7 @@ async def list_members(
             "user_id": user.id,
             "name": user.display_name,
             "email": user.email,
+            "avatar_url": avatars.url(user),
             "role": m.role,
             "expires_at": m.expires_at,
             "game_ids": m.game_ids,

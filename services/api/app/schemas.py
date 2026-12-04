@@ -115,6 +115,7 @@ class AuditEntryOut(BaseModel):
     seq: int
     actor_id: UUID | None
     actor_name: str | None = None
+    actor_avatar: str | None = None
     action: str
     resource_type: str
     resource_id: UUID | None
@@ -128,13 +129,6 @@ class ChainVerification(BaseModel):
     entries: int
     broken_at: int | None
     head: str | None = None
-
-
-class UserOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: UUID
-    email: str
-    display_name: str
 
 
 class BuildCreate(BaseModel):
@@ -475,6 +469,7 @@ class AssetReviewOut(BaseModel):
     version_number: int
     author_id: UUID | None
     author_name: str | None = None
+    author_avatar: str | None = None
     body: str | None
     from_status: str | None
     to_status: str | None

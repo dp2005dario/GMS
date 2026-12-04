@@ -7,6 +7,7 @@ export type Member = {
   user_id: string;
   name: string;
   email: string;
+  avatar_url?: string | null;
   role: Role;
   expires_at: string | null;
   game_ids: string[] | null;
@@ -54,6 +55,7 @@ export type AuditEntry = {
   seq: number;
   actor_id: string | null;
   actor_name: string | null;
+  actor_avatar?: string | null;
   action: string;
   resource_type: string;
   resource_id: string | null;

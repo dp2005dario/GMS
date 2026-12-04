@@ -97,3 +97,22 @@ export async function currentUser(): Promise<User | DemoSession | null> {
   const user = await userManager.getUser();
   return user && !user.expired ? user : null;
 }
+
+/**
+ * Tras borrar la cuenta en GMS: Keycloak pide confirmación y borra también el inicio de sesión
+ * (acción «delete_account», activada con infra/keycloak/clients/sync.sh). Vuelve a la portada.
+ */
+export async function deleteLoginAccount() {
+  await userManager.removeUser();
+  return userManager.signinRedirect({ extraQueryParams: { kc_action: "delete_account" } });
+}
+
+/** Sube una foto de perfil (el cuerpo es la propia imagen). */
+export async function uploadAvatar(file: File): Promise<Response> {
+  const token = await accessToken();
+  return fetch("/api/v1/me/avatar", {
+    method: "PUT",
+    headers: { "Content-Type": file.type, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: file,
+  });
+}

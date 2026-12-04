@@ -3,14 +3,24 @@ import logging
 from contextlib import asynccontextmanager
 
 import anyio
-from fastapi import Depends, FastAPI, Response
+from fastapi import FastAPI, Response
 
 from app import demo, events, health, storage, tracing
-from app.auth import current_user
 from app.config import settings
-from app.models import User
-from app.routers import assets, builds, demo_router, deploys, games, liveops, qa, runtime, studios, team, telemetry
-from app.schemas import UserOut
+from app.routers import (
+    assets,
+    builds,
+    demo_router,
+    deploys,
+    games,
+    liveops,
+    profile,
+    qa,
+    runtime,
+    studios,
+    team,
+    telemetry,
+)
 
 log = logging.getLogger("gms")
 tracing.setup("gms-api")
@@ -98,6 +108,7 @@ app.include_router(telemetry.router)
 app.include_router(runtime.router)
 app.include_router(assets.router)
 app.include_router(team.router)
+app.include_router(profile.router)
 app.include_router(demo_router.router)
 
 
@@ -117,8 +128,3 @@ async def public_config() -> dict:
         "cli_client_id": "gms-cli",
         "web_client_id": settings.oidc_client_id,
     }
-
-
-@app.get("/v1/me", response_model=UserOut, tags=["Sistema"])
-async def me(user: User = Depends(current_user)) -> User:
-    return user

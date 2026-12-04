@@ -23,6 +23,7 @@ import {
 import { humanBytes, relativeTime } from "../format";
 import { PLATFORM_ORDER, PLATFORMS, type Platform } from "../platforms";
 import AssetViewer, { type ViewerHandle, type ViewerInfo } from "./AssetViewer";
+import { Avatar } from "./Avatar";
 import { PlatformLogo } from "./PlatformLogo";
 import { can } from "../permissions";
 
@@ -512,6 +513,7 @@ function Reviews({
         {asset.reviews.map((r) => (
           <li key={r.id}>
             <div className="review-head">
+              <Avatar name={r.author_name ?? "?"} photo={r.author_avatar} size={24} />
               <strong>{r.author_name ?? "Alguien"}</strong>
               <span className="muted">
                 v{r.version_number} · {relativeTime(r.created_at)}

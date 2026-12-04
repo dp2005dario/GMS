@@ -9,6 +9,7 @@ import { BuildsPanel } from "./components/BuildsPanel";
 import { CommandPalette, type Command } from "./components/CommandPalette";
 import { ConfirmArchive, StudioSettings } from "./components/Dialogs";
 import { CreateGame, CreateStudio } from "./components/Forms";
+import { ProfileDialog } from "./components/ProfileDialog";
 import { GameView, type GameTab } from "./components/GameView";
 import { Splash } from "./components/Splash";
 import { TeamPage } from "./components/TeamPage";
@@ -71,6 +72,7 @@ function Studio() {
   const [palette, setPalette] = useState(false);
   const [newGame, setNewGame] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [profile, setProfile] = useState(false);
   const [archiving, setArchiving] = useState<Game | null>(null);
   const [buildsVersion, setBuildsVersion] = useState(0);
   const [configVersion, setConfigVersion] = useState(0);
@@ -253,6 +255,7 @@ function Studio() {
         group: "Entorno",
         run: () => changeEnv(e),
       })),
+      { id: "profile", label: "Mi perfil", hint: "foto y cuenta", group: "Cuenta", run: () => setProfile(true) },
       { id: "logout", label: "Cerrar sesión", group: "Cuenta", run: () => logout() },
     ],
     [games, game, openGame, navigate, studio],
@@ -335,6 +338,7 @@ function Studio() {
         onSearch={() => setPalette(true)}
         notices={notices}
         onSettings={() => setSettings(true)}
+        onProfile={() => setProfile(true)}
         onReadNotices={() => setNotices(markAllRead)}
       />
       <Sidebar
@@ -351,6 +355,7 @@ function Studio() {
       />
       <main className="stage">{content}</main>
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+      {profile && me && <ProfileDialog me={me} onChange={setMe} onClose={() => setProfile(false)} />}
       {settings && studio && (
         <StudioSettings
           studio={studio}

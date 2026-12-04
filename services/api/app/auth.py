@@ -14,10 +14,13 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2AuthorizationCodeBearer
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import avatars, storage
 from app.config import settings
 from app.db import get_session, set_context
+from app.ids import uuid7
 from app.models import Membership, User
 
 oauth2 = OAuth2AuthorizationCodeBearer(
@@ -81,11 +84,22 @@ async def current_user(
     if user is None:
         # Primer inicio de sesión: enlaza con una cuenta previa del mismo email o crea una nueva.
         user = await session.scalar(select(User).where(User.email == email, User.external_id.is_(None)))
-        if user is None:
-            user = User(email=email, display_name=name)
-            session.add(user)
-        user.external_id = subject
+        if user is not None:
+            user.external_id = subject
+        else:
+            # La web pide /v1/me y /v1/studios a la vez: las dos llegan aquí con la cuenta aún sin crear. Con
+            # ON CONFLICT la segunda espera a la primera y luego lee su fila, en vez de chocar con el email (500).
+            await session.execute(
+                pg_insert(User)
+                .values(id=uuid7(), email=email, display_name=name, external_id=subject)
+                .on_conflict_do_nothing()
+            )
+            user = await session.scalar(select(User).where(User.external_id == subject))
+            if user is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Ese email ya está enlazado a otra cuenta de GMS")
     user.email, user.display_name = email, name
+    # Foto del proveedor (Google, GitHub…): se copia una vez, la primera vez que llega o si cambia
+    await avatars.import_picture(storage.get_storage(), user, claims.get("picture"))
     await session.flush()
     await set_context(session, user_id=user.id)
     return user

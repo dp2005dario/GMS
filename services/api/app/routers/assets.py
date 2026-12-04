@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assets as museum
-from app import audit
+from app import audit, avatars
 from app.auth import require, studio_member
 from app.config import settings
 from app.db import get_session
@@ -551,7 +551,7 @@ async def get_asset(
         variants.setdefault(variant.version_id, []).append(variant)
     reviews = (
         await session.execute(
-            select(AssetReview, User.display_name)
+            select(AssetReview, User.display_name, User.avatar_key)
             .outerjoin(User, User.id == AssetReview.author_id)
             .where(AssetReview.asset_id == asset.id)
             .order_by(AssetReview.created_at)
@@ -560,7 +560,10 @@ async def get_asset(
     out = (await _outs(session, [asset], storage))[0]
     out["versions"] = [await _version_out(v, variants.get(v.id, []), storage) for v in versions]
     out["reviews"] = [
-        AssetReviewOut.model_validate(review).model_copy(update={"author_name": name}) for review, name in reviews
+        AssetReviewOut.model_validate(review).model_copy(
+            update={"author_name": name, "author_avatar": avatars.url_for_key(key)}
+        )
+        for review, name, key in reviews
     ]
     return out
 
@@ -761,7 +764,9 @@ async def review_asset(
     )
     await session.refresh(review)
     author = await session.get(User, membership.user_id)
-    return AssetReviewOut.model_validate(review).model_copy(update={"author_name": author.display_name})
+    return AssetReviewOut.model_validate(review).model_copy(
+        update={"author_name": author.display_name, "author_avatar": avatars.url(author)}
+    )
 
 
 # ---------- Presupuestos ----------

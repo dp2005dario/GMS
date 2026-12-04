@@ -29,7 +29,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app import audit, demo_assets, deploys, tracing
+from app import audit, avatars, demo_assets, deploys, studio_data, tracing
 from app.config import settings
 from app.db import sa_url, set_context
 from app.ids import uuid7
@@ -59,13 +59,22 @@ VISITOR_SUB = "demo:visitante"
 VISITOR_EMAIL = "visitante@demo.gms"
 TOKEN_TTL = timedelta(hours=2)
 
-# Equipo ficticio del estudio de demo (nombres inventados)
+# Equipo ficticio del estudio de demo (nombres inventados). Sus fotos, si existen, están en DEMO_AVATARS
 TEAM = [
     ("lucia@demo.gms", "Lucía Ortega", "owner"),
+    ("jorge@demo.gms", "Jorge Prieto", "admin"),
     ("marcos@demo.gms", "Marcos Vidal", "developer"),
+    ("javier@demo.gms", "Javier Molina", "developer"),
+    ("ana@demo.gms", "Ana Torres", "developer"),
     ("elena@demo.gms", "Elena Ruiz", "qa"),
+    ("pablo@demo.gms", "Pablo Serrano", "qa"),
     ("sara@demo.gms", "Sara Gil", "artist"),
+    ("rafa@demo.gms", "Rafa Ndiaye", "artist"),
 ]
+
+# Retratos de personas ficticias generadas con IA (ver CREDITOS.md). El nombre del archivo es el del email
+# (elena.webp para elena@demo.gms); el visitante usa invitado-1. Si falta un archivo, esa persona va con iniciales.
+DEMO_AVATARS = Path(__file__).parent / "demo_avatars"
 
 # Bugs de ejemplo. Sus repeticiones se generaron con las simulaciones reales de las demos
 # (apps/web/src/games/shared/demo-replays.gen.test.ts), así que se reproducen y verifican de verdad.
@@ -175,7 +184,51 @@ async def _user(session: AsyncSession, email: str, name: str, external_id: str |
         user = User(email=email, display_name=name, external_id=external_id)
         session.add(user)
         await session.flush()
+    await _set_demo_avatar(user)
     return user
+
+
+def _demo_avatar(email: str) -> tuple[str, bytes] | None:
+    """La foto de una persona de la demo y su clave (cambia si cambia el archivo), o None si aún no hay foto."""
+    stem = "invitado-1" if email == VISITOR_EMAIL else email.split("@")[0]
+    for ext in ("webp", "png", "jpg"):
+        path = DEMO_AVATARS / f"{stem}.{ext}"
+        if path.exists():
+            content = path.read_bytes()
+            return f"demo-{stem}-{hashlib.sha256(content).hexdigest()[:12]}", content
+    return None
+
+
+async def _set_demo_avatar(user: User) -> None:
+    found = _demo_avatar(user.email)
+    if found is None or user.avatar_key == found[0]:
+        return
+    key, content = found
+    webp = await anyio.to_thread.run_sync(avatars.process, content)
+    storage = get_storage()
+    await anyio.to_thread.run_sync(storage.put_object, avatars.object_key(key), webp, "image/webp")
+    if user.avatar_key:
+        await anyio.to_thread.run_sync(storage.delete_prefix, avatars.object_key(user.avatar_key))
+    user.avatar_key, user.avatar_source = key, "upload"
+
+
+async def _people_current(session: AsyncSession, studio_id: UUID) -> bool:
+    """¿Están en la demo todas las personas del equipo, con la foto de su archivo?"""
+    members = (
+        await session.execute(
+            select(User.email, User.avatar_key)
+            .join(Membership, Membership.user_id == User.id)
+            .where(Membership.studio_id == studio_id)
+        )
+    ).all()
+    keys = dict(members)
+    for email in [e for e, _, _ in TEAM] + [VISITOR_EMAIL]:
+        if email not in keys:
+            return False
+        found = _demo_avatar(email)
+        if found and keys[email] != found[0]:
+            return False
+    return True
 
 
 async def reset(session: AsyncSession) -> None:
@@ -183,36 +236,7 @@ async def reset(session: AsyncSession) -> None:
     studio_id = await session.scalar(select(Studio.id).where(Studio.slug == DEMO_SLUG))
     if studio_id is None:
         return
-    for table in (
-        "outbox",
-        "audit_log",
-        "config_versions",
-        "config_parameters",
-        "api_keys",
-        "rollout_checks",
-        "rollouts",
-        "releases",
-        "builds",
-        "bug_reports",
-        "asset_reviews",
-        "asset_variants",
-        "asset_versions",
-        "assets",
-        "asset_budgets",
-        "environments",
-        "game_platforms",
-        "games",
-        "invitations",
-        "memberships",
-    ):
-        await session.execute(text(f"DELETE FROM {table} WHERE studio_id = :s"), {"s": studio_id})
-    await session.execute(text("DELETE FROM studios WHERE id = :s"), {"s": studio_id})
-    # Archivos del estudio viejo (builds, repeticiones y, sobre todo, los modelos del museo: decenas de MB)
-    try:
-        deleted = await anyio.to_thread.run_sync(get_storage().delete_prefix, f"studios/{studio_id}/")
-        log.info("Archivos del estudio de demo anterior borrados: %d", deleted)
-    except Exception:  # noqa: BLE001 - sin almacenamiento la demo se restablece igual
-        log.warning("No se pudieron borrar los archivos del estudio de demo anterior", exc_info=True)
+    await studio_data.delete_studio(session, studio_id)
 
 
 async def seed(session: AsyncSession) -> UUID:
@@ -693,6 +717,7 @@ async def _replays_current(session: AsyncSession) -> bool:
         and bool(releases)
         and museum
         and bool(invitations)
+        and await _people_current(session, await session.scalar(select(Studio.id).where(Studio.slug == DEMO_SLUG)))
     )
 
 

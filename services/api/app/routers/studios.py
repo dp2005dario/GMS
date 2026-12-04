@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import audit, events
+from app import audit, avatars, events
 from app.auth import active, current_user, member_from_token, oauth2, require
 from app.db import get_session, get_sessionmaker, set_context
 from app.ids import uuid7
@@ -111,7 +111,7 @@ async def list_audit(
 ) -> list[dict]:
     """La crónica, de lo más reciente a lo más antiguo, filtrable por acción, persona y tipo de recurso."""
     query = (
-        select(AuditEntry, User.display_name)
+        select(AuditEntry, User.display_name, User.avatar_key)
         .outerjoin(User, User.id == AuditEntry.actor_id)
         .where(AuditEntry.studio_id == membership.studio_id)
     )
@@ -125,7 +125,10 @@ async def list_audit(
         query = query.where(AuditEntry.resource_type == resource_type)
     rows = await session.execute(query.order_by(AuditEntry.seq.desc()).limit(limit))
     return [
-        AuditEntryOut.model_validate(entry).model_copy(update={"actor_name": name}).model_dump() for entry, name in rows
+        AuditEntryOut.model_validate(entry)
+        .model_copy(update={"actor_name": name, "actor_avatar": avatars.url_for_key(key)})
+        .model_dump()
+        for entry, name, key in rows
     ]
 
 

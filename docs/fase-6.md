@@ -633,7 +633,7 @@ todo lo demás (incidentes, correlación, fantasmas, colaboración, IA).
 | Bloque | Qué queda terminado | Cómo se comprueba |
 | --- | --- | --- |
 | **6.0** ✅ · Cimientos visuales y marco | Tokens, Inter, componentes base, barra superior (con campana de avisos) y menú lateral como en las imágenes, cabecera de pantalla con cambio de pantalla, barra de comandos con grupos y atajos. Las pantallas provisionales ya viven dentro del marco nuevo | El marco al lado de las 9 imágenes de la app; axe; la portada sigue sin cargar el panel |
-| **6.1** · Personas (A1 + A3) | Avatares de la demo, fotos de perfil (claim, copia, subida, iniciales con color de persona) y «Borrar mi cuenta» | Iniciar sesión → tu foto en la barra; subir otra; la demo con sus caras; borrar la cuenta borra la foto |
+| **6.1** ✅ · Personas (A1 + A3) | Avatares de la demo, fotos de perfil (claim, copia, subida, iniciales con color de persona) y «Borrar mi cuenta» | Iniciar sesión → tu foto en la barra; subir otra; la demo con sus caras; borrar la cuenta borra la foto |
 | **6.2** · Acceso (A2 + tema de Keycloak) | Tema GMS en español y proveedores sociales (Discord con su ADR) | Capturas de cada página, axe, inicio de sesión de punta a punta; tú pruebas cada proveedor con tus apps OAuth |
 | **6.3** · Pantalla 10 · Portada | Hero A, Producto B, Cómo funciona C, Arquitectura interactiva, Sobre mí, pie, parallax e insignias reales | Capturas frente a las 3 imágenes; Lighthouse; la portada no carga ni el panel ni Three.js |
 | **6.4** · Pantalla 9 · A (Personas y Accesos) | Motor de escenas 3D y Vista 2D, edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
@@ -677,3 +677,21 @@ Respuestas de Darío a las preguntas del plan:
 
 Ajuste de orden: el **motor de escenas 3D** y la **Vista 2D** nacen en el bloque 6.4 (el edificio, la primera
 pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una pantalla de verdad.
+
+### Bloque 6.1 hecho (4 dic 2026): lo que cambió respecto al plan
+
+- **Retratos de la demo en `services/api/app/demo_avatars/`**, no en `apps/web/public/avatars/`: la siembra los guarda
+  como cualquier foto de perfil (misma URL, misma caché, mismo recorte a 256 px) y, si falta un archivo, esa persona
+  sale con sus iniciales sin pedir nada que dé 404. Falta que Darío genere las imágenes (`docs/fase-6-prompts.md`).
+- **Equipo de la demo ampliado**: Jorge (administración), Javier y Ana (desarrollo), Pablo (QA) y Rafa (arte), además
+  de Lucía, Marcos, Elena y Sara.
+- **Elegir cara de invitado al entrar en la demo** pasa al bloque 6.3 (es parte de la portada). Hoy el visitante lleva
+  `invitado-1` si existe. Es una cuenta compartida: no sube fotos ni se borra.
+- **«Borrar mi cuenta»** deja la fila anónima («Cuenta borrada»), porque la crónica encadenada apunta a ella. Los
+  estudios donde no queda nadie más se borran enteros; si eres el último propietario de un estudio con gente, no se
+  deja. Después, Keycloak borra el inicio de sesión con su acción `delete_account`, que pide la contraseña otra vez.
+  Los nombres que ya están dentro de la crónica no se pueden reescribir sin romper los hashes: se avisa antes.
+- **El mapper del claim `picture` de cada proveedor** va con los inicios de sesión sociales (6.2). La API ya importa
+  la foto: solo desde Google, GitHub, Discord, GitLab y Gravatar, por https y sin seguir redirecciones.
+- De paso se corrigió una carrera antigua: en el primer inicio de sesión, `/v1/me` y `/v1/studios` llegaban a la vez,
+  las dos creaban el usuario y una fallaba con un 500. Ahora se usa `INSERT … ON CONFLICT DO NOTHING`.

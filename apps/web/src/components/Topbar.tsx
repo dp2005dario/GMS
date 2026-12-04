@@ -20,11 +20,13 @@ type Props = {
   onStudio: (studio: Studio) => void;
   onSearch: () => void;
   onSettings: () => void;
+  onProfile: () => void;
   onReadNotices: () => void;
 };
 
 /** Barra superior común a todas las pantallas de la app (ver «El marco común» en docs/fase-6.md). */
-export function Topbar({ me, studio, studios, env, notices, onEnv, onStudio, onSearch, onSettings, onReadNotices }: Props) {
+export function Topbar(props: Props) {
+  const { me, studio, studios, env, notices, onEnv, onStudio, onSearch, onSettings, onProfile, onReadNotices } = props;
   const [open, setOpen] = useState<"studio" | "user" | "notices" | null>(null);
   const right = useRef<HTMLDivElement>(null);
   const left = useRef<HTMLDivElement>(null);
@@ -146,7 +148,7 @@ export function Topbar({ me, studio, studios, env, notices, onEnv, onStudio, onS
         </button>
         <div className="user">
           <button className="user-button" onClick={() => toggle("user")} aria-haspopup="menu" aria-expanded={open === "user"}>
-            <Avatar name={me?.display_name ?? "·"} />
+            <Avatar name={me?.display_name ?? "·"} photo={me?.avatar_url} />
             <span className="user-text">
               <span className="user-name">{me?.display_name ?? "…"}</span>
               <span className="user-version">v{__APP_VERSION__}</span>
@@ -155,6 +157,7 @@ export function Topbar({ me, studio, studios, env, notices, onEnv, onStudio, onS
           {open === "user" && (
             <div className="menu menu-right">
               <div className="menu-header">{me?.email}</div>
+              <button onClick={() => (setOpen(null), onProfile())}>Mi perfil</button>
               <button onClick={() => logout()}>Cerrar sesión</button>
             </div>
           )}

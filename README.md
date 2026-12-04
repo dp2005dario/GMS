@@ -114,6 +114,8 @@ cd gms/infra
 cp .env.example .env      # cambia las contraseñas
 docker compose run --rm --no-deps backup keygen   # claves de las copias: pégalas en .env
 docker compose up -d --build
+# Cuando Keycloak termine de arrancar (un minuto): «Borrar mi cuenta» y el enlace de vuelta a GMS
+docker compose exec keycloak sh /opt/keycloak/data/clients/sync.sh
 ```
 
 | Servicio | URL |
