@@ -1,6 +1,12 @@
-/** Dibujo de la carrera con Three.js: circuito nocturno neón, coches de Kenney, humo, turbo y cámara. */
+/**
+ * Dibujo de la carrera con Three.js: circuito nocturno neón, coches de Kenney, humo, turbo y cámara.
+ * El coche del jugador es el MAD A14 (CC BY-NC 4.0), en la versión que el propio museo de assets de GMS
+ * optimizó (46.000 triángulos, texturas KTX2 y geometría meshopt). Solo cambia el dibujo: la física es la misma.
+ */
 import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -12,6 +18,14 @@ import { ROAD_HALF_WIDTH, SAMPLES, TRACK, at } from "./track";
 
 const MODELS = ["race-future", "race", "sedan-sports", "hatchback-sports", "police", "taxi"];
 const CAR_SCALE = 2.1;
+/** Largo del coche del jugador en el mundo (el de Kenney mide 5,6, pero es más alto: el MAD A14 es un deportivo bajo y se alarga para que no parezca menor). */
+const PLAYER_LENGTH = 6;
+export const PLAYER_CAR_CREDIT = {
+  model: "car concept MAD A14",
+  author: "carmodifier · diseño de Mohammad Ali Derogar",
+  license: "CC BY-NC 4.0",
+  url: "https://sketchfab.com/3d-models/car-concept-mad-a14-e64f22cef9604f8e9193cd78b07ee87f",
+};
 const CYAN = 0x5cc8ff;
 const VIOLET = 0x8b7bff;
 const LIME = 0xb7f36b;
@@ -24,6 +38,9 @@ export class RacingRenderer {
   private scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(62, 1, 0.5, 2500);
   private templates: THREE.Group[] = [];
+  /** El MAD A14; si no carga, el jugador lleva el coche de Kenney de siempre. */
+  private playerTemplate: THREE.Group | null = null;
+  private ktx2: KTX2Loader | null = null;
   private views = new Map<number, CarView>();
   private smoke: THREE.Points;
   private smokeData: { x: number; y: number; z: number; life: number }[] = [];
@@ -62,8 +79,19 @@ export class RacingRenderer {
     this.ready = this.loadCars();
   }
 
+  /** ¿El jugador lleva el MAD A14? (Para enseñar su crédito.) */
+  get playerCarIsMadA14() {
+    return this.playerTemplate !== null;
+  }
+
   private async loadCars() {
     const loader = new GLTFLoader();
+    this.ktx2 = new KTX2Loader().setTranscoderPath("/basis/").detectSupport(this.renderer);
+    const optimized = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(this.ktx2);
+    const player = optimized
+      .loadAsync("/assets/cars/mad-a14.glb")
+      .then((gltf) => (this.playerTemplate = fitCar(gltf.scene, PLAYER_LENGTH)))
+      .catch((e) => console.warn("Sin MAD A14, el jugador lleva el coche de Kenney:", e));
     this.templates = await Promise.all(
       MODELS.map(async (name) => {
         const gltf = await loader.loadAsync(`/assets/cars/${name}.glb`);
@@ -74,6 +102,7 @@ export class RacingRenderer {
         return gltf.scene;
       }),
     );
+    await player;
   }
 
   private buildSky() {
@@ -325,7 +354,7 @@ export class RacingRenderer {
   private viewFor(car: Car): CarView | null {
     let view = this.views.get(car.id);
     if (view) return view;
-    const template = this.templates[car.model];
+    const template = car.id === 0 && this.playerTemplate ? this.playerTemplate : this.templates[car.model];
     if (!template) return null;
     const root = new THREE.Group();
     const model = template.clone(true);
@@ -437,6 +466,7 @@ export class RacingRenderer {
   }
 
   dispose() {
+    this.ktx2?.dispose();
     this.renderer.dispose();
   }
 }
@@ -458,4 +488,19 @@ function distanceToTrack(x: number, z: number) {
     best = Math.min(best, Math.hypot(p.x - x, p.z - z));
   }
   return best;
+}
+
+/** Centra el modelo, lo apoya en el suelo y lo escala a un largo dado (el morro ya mira a +Z, como los de Kenney). */
+function fitCar(scene: THREE.Group, length: number): THREE.Group {
+  const box = new THREE.Box3().setFromObject(scene);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const scale = length / size.z;
+  const inner = new THREE.Group();
+  inner.add(scene);
+  scene.position.set(-center.x, -box.min.y, -center.z);
+  inner.scale.setScalar(scale);
+  const outer = new THREE.Group();
+  outer.add(inner);
+  return outer;
 }

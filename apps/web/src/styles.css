@@ -369,6 +369,8 @@ input:disabled { opacity: 0.6; }
 .race-results li span { display: inline-block; width: 34px; color: var(--text-3); font-family: var(--mono); }
 .race-results li.me { color: var(--cyan); font-weight: 700; }
 .race-sound { position: absolute; top: 64px; right: 16px; font-size: 13px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: rgba(10, 12, 17, 0.7); }
+.race-credit { position: absolute; bottom: 32px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; color: var(--text-3); text-decoration: none; text-shadow: 0 1px 6px #000; }
+.race-credit:hover { color: var(--text-2); text-decoration: underline; }
 .race-help { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--text-2); text-shadow: 0 1px 6px #000; white-space: nowrap; }
 .is-preview .race-position { font-size: 40px; }
 .is-preview .race-gauge { width: 170px; right: 14px; bottom: 12px; }

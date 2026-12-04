@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Recorder, ReplayPlayer, q, type Replay } from "../shared/replay";
 import { PERF_EVERY_S, type BugCapture, type GameHandle, type LiveGame } from "../shared/types";
 import { EngineSound } from "./audio";
-import { RacingRenderer } from "./render";
+import { PLAYER_CAR_CREDIT, RacingRenderer } from "./render";
 import { LAPS, Race, RACING_DEFAULTS, STEP, maxSpeed, type Controls, type RacingConfig } from "./sim";
 import { SAMPLES, TRACK, at } from "./track";
 
@@ -43,6 +43,7 @@ export function RacingGame({ config, seed, preview, replay, onHandle, onEvent }:
   const [hud, setHud] = useState<Hud | null>(null);
   const [nextRace, setNextRace] = useState<number | null>(null);
 
+  const [madA14, setMadA14] = useState(false);
   useEffect(() => {
     const player = replay
       ? new ReplayPlayer(replay as Replay<Controls, RacingConfig>, Race.restore, STEP)
@@ -171,7 +172,10 @@ export function RacingGame({ config, seed, preview, replay, onHandle, onEvent }:
       }
       raf = requestAnimationFrame(loop);
     };
-    renderer.ready.then(() => (raf = requestAnimationFrame(loop)));
+    renderer.ready.then(() => {
+      setMadA14(renderer.playerCarIsMadA14);
+      raf = requestAnimationFrame(loop);
+    });
 
     return () => {
       onHandle?.(null);
@@ -232,6 +236,13 @@ export function RacingGame({ config, seed, preview, replay, onHandle, onEvent }:
       </div>
 
       <canvas ref={minimap} className="minimap" width={180} height={180} />
+
+      {madA14 && (
+        // CC BY-NC 4.0: citar al autor y decir que se ha modificado (aquí, optimizado por el museo de GMS)
+        <a className="race-credit" href={PLAYER_CAR_CREDIT.url} target="_blank" rel="noreferrer">
+          Tu coche: «{PLAYER_CAR_CREDIT.model}» de {PLAYER_CAR_CREDIT.author} · {PLAYER_CAR_CREDIT.license} · optimizado con GMS
+        </a>
+      )}
 
       {hud.phase === "finished" && (
         <div className="race-results">
