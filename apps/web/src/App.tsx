@@ -9,6 +9,7 @@ import { ConfirmArchive, StudioSettings } from "./components/Dialogs";
 import { CreateGame, CreateStudio } from "./components/Forms";
 import { GameView, type GameTab } from "./components/GameView";
 import { LiveOpsPanel } from "./components/LiveOpsPanel";
+import { AssetsPanel } from "./components/AssetsPanel";
 import { DeploysPanel } from "./components/DeploysPanel";
 import { QaPanel } from "./components/QaPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
@@ -70,7 +71,10 @@ function Authenticated() {
 
 function Studio() {
   const { studioSlug, gameSlug, tab: tabParam } = useParams();
-  const tab: GameTab = tabParam === "liveops" || tabParam === "qa" || tabParam === "telemetry" || tabParam === "deploys" ? tabParam : "builds";
+  const tab: GameTab =
+    tabParam === "liveops" || tabParam === "qa" || tabParam === "telemetry" || tabParam === "deploys" || tabParam === "assets"
+      ? tabParam
+      : "builds";
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const selectedReport = search.get("report") ? Number(search.get("report")) : null;
@@ -78,6 +82,12 @@ function Studio() {
     (n: number | null) => setSearch(n === null ? {} : { report: String(n) }, { replace: true }),
     [setSearch],
   );
+  const selectedAsset = search.get("asset");
+  const selectAsset = useCallback(
+    (slug: string | null) => setSearch(slug === null ? {} : { asset: slug }),
+    [setSearch],
+  );
+  const [assetsVersion, setAssetsVersion] = useState(0);
   const [reportsVersion, setReportsVersion] = useState(0);
   const [deploysVersion, setDeploysVersion] = useState(0);
   const [me, setMe] = useState<Me | null>(null);
@@ -169,6 +179,13 @@ function Studio() {
       if (event.type === "deploy.advanced") push("growing", `v${d.version} sana: ahora al ${d.percent} % de los jugadores`);
       if (event.type === "deploy.completed") push("stable", `v${d.version} completada: ya es la versión estable`);
     }
+    if (event.resource_type === "asset") {
+      setAssetsVersion((v) => v + 1);
+      const a = event.payload as { name?: string; number?: number; like?: string; to?: string };
+      if (event.type === "asset.processed") push("growing", `«${a.name}» v${a.number} procesado`);
+      if (event.type === "asset.processing_failed") push("problem", `No se pudo procesar «${a.name}»`);
+      if (event.type === "asset.duplicate_suspected") push("info", `«${a.name}» se parece mucho a «${a.like}»`);
+    }
     if (event.resource_type === "bug_report") {
       setReportsVersion((v) => v + 1);
       const r = event.payload as { number?: number; title?: string; severity?: string; reporter?: string | null };
@@ -232,6 +249,15 @@ function Studio() {
           <LiveOpsPanel studio={studio} game={game} env={env} me={me} refreshKey={configVersion} notify={push} />
         ) : tab === "deploys" ? (
           <DeploysPanel studio={studio} game={game} env={env} refreshKey={deploysVersion} notify={push} />
+        ) : tab === "assets" ? (
+          <AssetsPanel
+            studio={studio}
+            game={game}
+            refreshKey={assetsVersion}
+            selected={selectedAsset}
+            onSelect={selectAsset}
+            notify={push}
+          />
         ) : tab === "telemetry" ? (
           <TelemetryPanel studio={studio} game={game} env={env} />
         ) : tab === "qa" ? (

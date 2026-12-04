@@ -104,6 +104,15 @@ def test_demo_museum_is_seeded_with_reviews_versions_and_a_duplicate(client, dem
     original = client.get(f"{base}/barril-grande", headers=headers).json()
     assert copy["versions"][0]["sha256"] != original["versions"][0]["sha256"]
 
+    # Nada de la historia sembrada queda en el futuro (si no, un comentario nuevo saldría antes que los viejos)
+    future = sql(
+        OWNER_URL,
+        "SELECT (SELECT count(*) FROM assets WHERE created_at > now())"
+        " + (SELECT count(*) FROM asset_versions WHERE created_at > now())"
+        " + (SELECT count(*) FROM asset_reviews WHERE created_at > now()) AS n",
+    )[0]["n"]
+    assert future == 0
+
     verify = client.get(f"/v1/studios/{studio_id}/audit/verify", headers=headers).json()
     assert verify["ok"] is True
     assert (

@@ -423,8 +423,10 @@ async def seed(
     if missing:
         log.warning("Faltan modelos de la demo (descárgalos con scripts/assets-demo.sh): %s", ", ".join(missing))
     # Orden de subida = orden de proceso del worker: lo ligero primero y los pesados al final
-    step = timedelta(minutes=17)
-    clock = now - step * (sum(len(a.files) for a in entries) + 2)
+    step, review_step = timedelta(minutes=17), timedelta(minutes=3)
+    # El reloj avanza con cada archivo y cada revisión: arranca lo bastante atrás para que nada quede en el futuro
+    span = step * sum(len(a.files) for a in entries) + review_step * sum(len(a.reviews) for a in entries)
+    clock = now - span - timedelta(minutes=30)
     for entry in entries:
         uploader = people[entry.uploader]
         license_, author, source = entry.credits
@@ -494,7 +496,7 @@ async def seed(
             changed = review.to_status is not None and review.to_status != previous
             if changed:
                 asset.review_status = review.to_status
-            clock += timedelta(minutes=3)
+            clock += review_step
             session.add(
                 AssetReview(
                     studio_id=studio_id,
