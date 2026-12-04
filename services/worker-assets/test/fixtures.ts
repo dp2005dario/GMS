@@ -132,6 +132,34 @@ export async function makeModel(options: ModelOptions = {}): Promise<Document> {
   return doc;
 }
 
+/**
+ * Esfera con sombreado plano y cada triángulo suelto (3 vértices propios con la normal de la cara): como los
+ * logos y rejillas de muchos modelos de Sketchfab. El simplificador normal no puede con esto.
+ */
+export function addFlatSphere(doc: Document, segments: number, rings: number, offsetX: number): Primitive {
+  const smooth = addSphere(doc, { segments, rings, radius: 0.3 });
+  const pos = smooth.getAttribute("POSITION")!.getArray() as Float32Array;
+  const idx = smooth.getIndices()!.getArray() as Uint32Array;
+  const positions = new Float32Array(idx.length * 3);
+  const normals = new Float32Array(idx.length * 3);
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]].map((i) => [pos[i * 3] + offsetX, pos[i * 3 + 1], pos[i * 3 + 2]]);
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const len = Math.hypot(n[0], n[1], n[2]) || 1;
+    [a, b, c].forEach((p, k) => {
+      positions.set(p, (t + k) * 3);
+      normals.set([n[0] / len, n[1] / len, n[2] / len], (t + k) * 3);
+    });
+  }
+  smooth.dispose();
+  return doc
+    .createPrimitive()
+    .setAttribute("POSITION", accessor(doc, "VEC3", positions))
+    .setAttribute("NORMAL", accessor(doc, "VEC3", normals));
+}
+
 export async function toGlb(doc: Document): Promise<Uint8Array> {
   return (await getIO()).writeBinary(doc);
 }

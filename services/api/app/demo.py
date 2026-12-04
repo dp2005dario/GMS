@@ -28,11 +28,12 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app import audit, deploys, tracing
+from app import audit, demo_assets, deploys, tracing
 from app.config import settings
 from app.db import sa_url, set_context
 from app.ids import uuid7
 from app.models import (
+    Asset,
     BugReport,
     Build,
     ConfigParameter,
@@ -61,6 +62,7 @@ TEAM = [
     ("lucia@demo.gms", "Lucía Ortega", "owner"),
     ("marcos@demo.gms", "Marcos Vidal", "developer"),
     ("elena@demo.gms", "Elena Ruiz", "qa"),
+    ("sara@demo.gms", "Sara Gil", "artist"),
 ]
 
 # Bugs de ejemplo. Sus repeticiones se generaron con las simulaciones reales de las demos
@@ -190,6 +192,11 @@ async def reset(session: AsyncSession) -> None:
         "releases",
         "builds",
         "bug_reports",
+        "asset_reviews",
+        "asset_variants",
+        "asset_versions",
+        "assets",
+        "asset_budgets",
         "environments",
         "game_platforms",
         "games",
@@ -197,6 +204,12 @@ async def reset(session: AsyncSession) -> None:
     ):
         await session.execute(text(f"DELETE FROM {table} WHERE studio_id = :s"), {"s": studio_id})
     await session.execute(text("DELETE FROM studios WHERE id = :s"), {"s": studio_id})
+    # Archivos del estudio viejo (builds, repeticiones y, sobre todo, los modelos del museo: decenas de MB)
+    try:
+        deleted = await anyio.to_thread.run_sync(get_storage().delete_prefix, f"studios/{studio_id}/")
+        log.info("Archivos del estudio de demo anterior borrados: %d", deleted)
+    except Exception:  # noqa: BLE001 - sin almacenamiento la demo se restablece igual
+        log.warning("No se pudieron borrar los archivos del estudio de demo anterior", exc_info=True)
 
 
 async def seed(session: AsyncSession) -> UUID:
@@ -224,6 +237,7 @@ async def seed(session: AsyncSession) -> UUID:
 
     storage = get_storage()
     now = datetime.now(UTC)
+    games: dict[str, UUID] = {}
     for name, slug, engine, platforms, params, critical in (
         (
             "Circuito Cronos",
@@ -236,6 +250,7 @@ async def seed(session: AsyncSession) -> UUID:
         ("Cripta Cronos", "cripta-cronos", "unity", ["steam", "switch", "web"], DUNGEON, ("god_mode", "Modo dios")),
     ):
         game = Game(id=uuid7(), studio_id=studio.id, name=name, slug=slug, engine=engine)
+        games[slug] = game.id
         session.add(game)
         await session.flush()
         session.add_all(GamePlatform(game_id=game.id, platform=p, studio_id=studio.id) for p in platforms)
@@ -400,6 +415,12 @@ async def seed(session: AsyncSession) -> UUID:
             data={"game": slug, "env": "prod", "number": 3},
         )
         await _seed_bugs(session, studio.id, game, envs, team, storage, now)
+    try:
+        # SAVEPOINT: si el museo falla a medias, se deshace solo él y el resto de la demo sigue en pie
+        async with session.begin_nested():
+            await demo_assets.seed(session, studio.id, games, team, storage, now)
+    except Exception:  # noqa: BLE001 - sin almacenamiento (o sin modelos) la demo funciona igual, sin museo
+        log.warning("No se pudo sembrar el museo de assets de la demo", exc_info=True)
     return studio.id
 
 
@@ -568,7 +589,14 @@ async def _replays_current(session: AsyncSession) -> bool:
         .join(Studio, Studio.id == Release.studio_id)
         .where(Studio.slug == DEMO_SLUG)
     )
-    return _fixture_hashes() <= {h for h, _ in rows} and voices >= len(VOICES) and bool(releases)
+    # Museo: si se añadió un modelo al catálogo o se descargó uno grande que faltaba, se vuelve a sembrar
+    slugs = set(
+        await session.scalars(
+            select(Asset.slug).join(Studio, Studio.id == Asset.studio_id).where(Studio.slug == DEMO_SLUG)
+        )
+    )
+    museum = {a.slug for a in demo_assets.available()} <= slugs
+    return _fixture_hashes() <= {h for h, _ in rows} and voices >= len(VOICES) and bool(releases) and museum
 
 
 async def ensure_seeded(force: bool = False) -> None:
@@ -581,6 +609,9 @@ async def ensure_seeded(force: bool = False) -> None:
         if created and not force and created >= last_reset_boundary() and await _replays_current(session):
             return
         with tracing.tracer.start_as_current_span("demo.restablecer", attributes={"gms.demo.forced": force}):
+            # El candado del controlador de despliegues: mientras se borra y se siembra (subir los modelos tarda
+            # unos segundos) el controlador se salta su vuelta en vez de chocar con el borrado (deadlock)
+            await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('gms-rollouts'))"))
             await reset(session)
             await session.flush()
             await seed(session)

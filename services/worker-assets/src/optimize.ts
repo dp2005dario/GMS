@@ -18,9 +18,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { Document, Texture } from "@gltf-transform/core";
+import { Document, Primitive, Texture } from "@gltf-transform/core";
 import { KHRTextureBasisu, EXTTextureWebP } from "@gltf-transform/extensions";
-import { cloneDocument, dedup, join as joinPrimitives, meshopt, palette, prune, simplify, weld } from "@gltf-transform/functions";
+import {
+  cloneDocument,
+  compactPrimitive,
+  dedup,
+  join as joinPrimitives,
+  meshopt,
+  normals,
+  palette,
+  prune,
+  simplifyPrimitive,
+  weld,
+  weldPrimitive,
+} from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 
@@ -125,29 +137,123 @@ async function clean(document: Document, steps: Step[]): Promise<void> {
   if (parts.length) steps.push({ step: "clean", detail: `Limpieza sin pérdida: ${parts.join("; ")}` });
 }
 
-async function reduceMaterials(document: Document, budget: Budget, steps: Step[], warnings: string[]): Promise<void> {
+async function reduceMaterials(document: Document, budget: Budget, steps: Step[]): Promise<void> {
   const before = counts(document).materials;
   if (before <= budget.max_materials) return;
   await document.transform(palette({ min: 2 }), joinPrimitives(), prune({ keepAttributes: false }));
   const after = counts(document).materials;
   if (after < before) steps.push({ step: "materials", detail: `Materiales sencillos unidos en una paleta: ${before} → ${after}` });
-  if (after > budget.max_materials) {
-    warnings.push(`Sigue con ${after} materiales (límite ${budget.max_materials}): hay que unirlos a mano en un atlas de texturas`);
-  }
+  // Si siguen sobrando, el aviso se da al final, con el recuento del modelo ya simplificado
 }
 
-/** Simplifica hasta que triángulos y vértices quepan en el objetivo. Devuelve si lo ha conseguido. */
-async function simplifyTo(document: Document, maxTriangles: number, maxVertices: number): Promise<boolean> {
-  // Primero con un error pequeño (mejor aspecto); si no basta, se va subiendo.
-  const errors = [0.01, 0.03, 0.08, 0.2, 1];
-  for (const error of errors) {
-    const now = counts(document);
-    if (now.triangles <= maxTriangles && now.vertices <= maxVertices) return true;
-    const ratio = Math.min(maxTriangles / Math.max(1, now.triangles), maxVertices / Math.max(1, now.vertices)) * 0.97;
-    await document.transform(simplify({ simplifier: MeshoptSimplifier, ratio: Math.max(0.001, ratio), error, lockBorder: false }));
+type SimplifyResult = "ok" | "seams" | "sloppy" | "failed";
+
+function triangleCount(primitive: Primitive): number {
+  if (primitive.isDisposed() || !primitive.getAttribute("POSITION")) return 0;
+  const indices = primitive.getIndices();
+  return (indices ? indices.getCount() : primitive.getAttribute("POSITION")!.getCount()) / 3;
+}
+
+function isTextured(primitive: Primitive): boolean {
+  const m = primitive.getMaterial();
+  return Boolean(
+    m &&
+      (m.getBaseColorTexture() ||
+        m.getNormalTexture() ||
+        m.getMetallicRoughnessTexture() ||
+        m.getOcclusionTexture() ||
+        m.getEmissiveTexture()),
+  );
+}
+
+/**
+ * Quita las costuras de una pieza: las normales (aristas duras: con sombreado plano cada triángulo va suelto) y
+ * las UV si su material no tiene texturas, y suelda por posición. Las normales se recalculan después.
+ */
+function dropSeams(primitive: Primitive): void {
+  const textured = isTextured(primitive);
+  for (const semantic of primitive.listSemantics()) {
+    if (semantic === "NORMAL" || semantic === "TANGENT" || (!textured && semantic.startsWith("TEXCOORD_"))) {
+      primitive.setAttribute(semantic, null);
+    }
   }
-  const end = counts(document);
-  return end.triangles <= maxTriangles && end.vertices <= maxVertices;
+  weldPrimitive(primitive);
+}
+
+/** `simplifySloppy` de meshoptimizer: agrupa por posición e ignora la topología (para sopas de triángulos). */
+async function sloppy(document: Document, primitive: Primitive, target: number): Promise<void> {
+  await MeshoptSimplifier.ready;
+  const position = primitive.getAttribute("POSITION")!;
+  const count = position.getCount();
+  const positions = new Float32Array(count * 3);
+  const element: number[] = [];
+  for (let i = 0; i < count; i++) positions.set(position.getElement(i, element), i * 3);
+  const source = primitive.getIndices();
+  const indices = new Uint32Array(source ? source.getCount() : count);
+  for (let i = 0; i < indices.length; i++) indices[i] = source ? source.getScalar(i) : i;
+  const [result] = MeshoptSimplifier.simplifySloppy(indices, positions, 3, null, Math.max(3, target * 3), 1);
+  if (result.length === 0) {
+    primitive.dispose(); // una pieza diminuta que a esta distancia no se ve
+    return;
+  }
+  const accessor = document.createAccessor().setType("SCALAR").setArray(new Uint32Array(result));
+  if (position.getBuffer()) accessor.setBuffer(position.getBuffer());
+  primitive.setIndices(accessor);
+  compactPrimitive(primitive);
+}
+
+/**
+ * Simplifica hasta que triángulos y vértices quepan en el objetivo, con un objetivo POR PIEZA: todas bajan en la
+ * misma proporción. (Recalcular una proporción global en cada vuelta aplasta una y otra vez lo que ya bajó para
+ * compensar lo que no baja, y destroza el modelo.) Las piezas que se resisten pasan por dos recursos más:
+ * 1. Sin costuras (`dropSeams`): logos o rejillas con sombreado plano son triángulos sueltos que no se pueden
+ *    simplificar; soldados por posición sí.
+ * 2. `simplifySloppy`, solo para esas piezas, si aun así no bajan.
+ */
+async function simplifyTo(document: Document, maxTriangles: number, maxVertices: number): Promise<SimplifyResult> {
+  const fits = (s: BudgetStats) => s.triangles <= maxTriangles && s.vertices <= maxVertices;
+  let result: SimplifyResult = "ok";
+  for (let round = 0; round < 3; round++) {
+    const now = counts(document);
+    if (fits(now)) return result;
+    const ratio = Math.min(maxTriangles / Math.max(1, now.triangles), maxVertices / Math.max(1, now.vertices)) * 0.97;
+    const primitives = document
+      .getRoot()
+      .listMeshes()
+      .flatMap((mesh) => mesh.listPrimitives())
+      .filter((p) => p.getMode() === 4 && p.getAttribute("POSITION"));
+    const targets = new Map(primitives.map((p) => [p, Math.max(1, Math.floor(triangleCount(p) * ratio))]));
+    for (const p of primitives) if (!p.getIndices()) weldPrimitive(p); // simplifyPrimitive necesita índices
+    // En la primera vuelta se tolera algo de margen (no tocar lo que ya casi cumple); en las siguientes, no
+    const slack = round === 0 ? 1.25 : 1.02;
+    const resists = (p: Primitive) => !p.isDisposed() && triangleCount(p) > targets.get(p)! * slack + 8;
+    // Primero con un error pequeño (mejor aspecto); si no basta, se va subiendo.
+    for (const error of [0.01, 0.03, 0.08, 0.2, 1]) {
+      for (const p of primitives.filter(resists)) {
+        simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: targets.get(p)! / triangleCount(p), error, lockBorder: false });
+      }
+    }
+    const stubborn = primitives.filter(resists);
+    if (stubborn.length) {
+      for (const p of stubborn) {
+        dropSeams(p);
+        for (const error of [0.03, 0.2, 1]) {
+          if (!resists(p)) break;
+          simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: targets.get(p)! / triangleCount(p), error, lockBorder: false });
+        }
+      }
+      await document.transform(normals({ overwrite: false })); // solo a las que se les quitaron
+      if (result === "ok") result = "seams";
+      for (const p of primitives.filter(resists)) {
+        await sloppy(document, p, targets.get(p)!);
+        result = "sloppy";
+      }
+    }
+    // Piezas que se quedaron sin triángulos: fuera (un accessor vacío rompe la compresión meshopt)
+    for (const p of primitives) if (!p.isDisposed() && triangleCount(p) < 1) p.dispose();
+    await document.transform(prune({ keepAttributes: false }));
+  }
+  return fits(counts(document)) ? result : "failed";
 }
 
 async function reduceGeometry(document: Document, budget: Budget, steps: Step[], warnings: string[]): Promise<void> {
@@ -155,7 +261,7 @@ async function reduceGeometry(document: Document, budget: Budget, steps: Step[],
   const maxTriangles = Math.floor(budget.max_triangles * TARGET_FRACTION);
   const maxVertices = Math.floor(budget.max_vertices * TARGET_FRACTION);
   if (before.triangles <= maxTriangles && before.vertices <= maxVertices) return;
-  const ok = await simplifyTo(document, maxTriangles, maxVertices);
+  const result = await simplifyTo(document, maxTriangles, maxVertices);
   await document.transform(prune({ keepAttributes: false }));
   const after = counts(document);
   const pct = Math.round((1 - after.triangles / Math.max(1, before.triangles)) * 100);
@@ -163,7 +269,21 @@ async function reduceGeometry(document: Document, budget: Budget, steps: Step[],
     step: "simplify",
     detail: `Malla simplificada con meshoptimizer: ${fmt(before.triangles)} → ${fmt(after.triangles)} triángulos (−${pct} %)`,
   });
-  if (!ok) warnings.push("La malla no baja más sin romperse: necesita una versión de menos polígonos hecha a mano");
+  if (result === "seams") {
+    steps.push({
+      step: "simplify",
+      detail: "Piezas con aristas duras (logos, rejillas) soldadas por posición para poder simplificarlas; normales recalculadas",
+    });
+  }
+  if (result === "sloppy") {
+    steps.push({
+      step: "simplify",
+      detail: "Algunas piezas sueltas (triángulos sin conectar) se agruparon por posición: revisar de cerca",
+    });
+    warnings.push("Hay piezas simplificadas agrupando por posición: de cerca pueden verse deformadas (mejor un LOD a mano para primeros planos)");
+  }
+  const overBudget = after.triangles > budget.max_triangles || after.vertices > budget.max_vertices;
+  if (result === "failed" && overBudget) warnings.push("La malla no baja más sin romperse: necesita una versión de menos polígonos hecha a mano");
 }
 
 function powerOfTwoBelow(n: number): number {
@@ -252,7 +372,7 @@ export async function optimizeFor(normalizedGlb: Uint8Array, budget: Budget): Pr
   const ktx = await hasKtx();
 
   await clean(document, steps);
-  await reduceMaterials(document, budget, steps, warnings);
+  await reduceMaterials(document, budget, steps);
   await reduceGeometry(document, budget, steps, warnings);
 
   const beforeTextures = computeStats(document, 0);
@@ -297,6 +417,9 @@ export async function optimizeFor(normalizedGlb: Uint8Array, budget: Budget): Pr
   });
   for (const metric of overBudget(stats, budget)) {
     if (metric === "bones") warnings.push(`Tiene ${stats.bones} huesos (límite ${budget.max_bones}): hay que simplificar el esqueleto a mano`);
+    if (metric === "materials") {
+      warnings.push(`Sigue con ${stats.materials} materiales (límite ${budget.max_materials}): hay que unirlos a mano en un atlas de texturas`);
+    }
   }
   if (original.file_bytes && stats.file_bytes > original.file_bytes) {
     warnings.push("La versión optimizada pesa más que el original");
@@ -314,7 +437,7 @@ export async function optimizeFor(normalizedGlb: Uint8Array, budget: Budget): Pr
 /** Repite el camino corto con texturas más pequeñas (solo para el ajuste de tamaño de archivo). */
 async function optimizeSmallerTextures(document: Document, budget: Budget, side: number, ktx: boolean): Promise<Uint8Array> {
   await clean(document, []);
-  await reduceMaterials(document, budget, [], []);
+  await reduceMaterials(document, budget, []);
   await reduceGeometry(document, budget, [], []);
   await resizeTextures(document, side);
   await encodeTextures(document, ktx);

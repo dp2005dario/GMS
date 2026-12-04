@@ -3,6 +3,8 @@
 Presupuestos de serie (por tipo de asset × plataforma). Criterios:
 - **Switch**, la más estricta: GPU móvil (Tegra X1), 4 GB de RAM compartidos y cartuchos caros.
 - **Web**, estricta por la descarga: cada MB es espera antes de jugar; memoria parecida a un portátil modesto.
+  Un objeto o arma web admite 8 MB de texturas: un atlas de 1024 px sin comprimir (5,3 MB con mipmaps, lo normal
+  en packs como KayKit) queda en verde.
 - **Steam / PlayStation**, holgadas: GPU de sobremesa o consola actual.
 Un estudio puede cambiar cualquier celda (`asset_budgets` guarda solo las que difieren de estas).
 
@@ -34,7 +36,7 @@ _DEFAULTS: dict[str, dict[str, tuple[int, int, int, int, int, int, int]]] = {
         "steam": (20_000, 25_000, 4, 32 * MB, 2048, 32, 10 * MB),
         "playstation": (20_000, 25_000, 4, 32 * MB, 2048, 32, 10 * MB),
         "switch": (4_000, 5_000, 2, 4 * MB, 512, 16, 2 * MB),
-        "web": (6_000, 8_000, 2, 6 * MB, 1024, 16, 3 * MB // 2),
+        "web": (6_000, 8_000, 2, 8 * MB, 1024, 16, 3 * MB // 2),
     },
     "environment": {
         "steam": (400_000, 500_000, 32, 256 * MB, 4096, 64, 150 * MB),
@@ -52,7 +54,7 @@ _DEFAULTS: dict[str, dict[str, tuple[int, int, int, int, int, int, int]]] = {
         "steam": (15_000, 20_000, 4, 24 * MB, 2048, 16, 8 * MB),
         "playstation": (15_000, 20_000, 4, 24 * MB, 2048, 16, 8 * MB),
         "switch": (3_000, 4_000, 2, 4 * MB, 512, 8, 3 * MB // 2),
-        "web": (5_000, 6_000, 2, 6 * MB, 1024, 8, 3 * MB // 2),
+        "web": (5_000, 6_000, 2, 8 * MB, 1024, 8, 3 * MB // 2),
     },
 }
 

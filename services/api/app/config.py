@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     demo_enabled: bool = True
     # Jugadores simulados que envían telemetría a los juegos de la demo
     demo_players: bool = True
+    # Modelos del museo de la demo (apps/web/public/assets, montado en la API por docker-compose)
+    demo_assets_dir: str = "/srv/demo_assets"
     # Controlador de despliegues graduales (avanza o revierte los lanzamientos en curso)
     rollout_controller: bool = True
     rollout_check_seconds: float = 15
@@ -35,8 +37,9 @@ class Settings(BaseSettings):
     ai_worker_url: str = "http://worker-ai:8083"
     embed_timeout_s: float = 5.0
     clip_cache: str | None = None
-    # Similitud (coseno de CLIP) a partir de la cual dos assets se consideran posibles duplicados
-    duplicate_threshold: float = 0.95
+    # Similitud (coseno de CLIP) a partir de la cual dos assets se consideran posibles duplicados. Medido en la demo:
+    # un duplicado real da 1,0; piezas distintas del mismo pack (muro y muro con arco, dos coches) 0,95-0,97
+    duplicate_threshold: float = 0.98
 
     # Keycloak (OpenID Connect)
     # Emisor tal como lo ve el navegador: es el valor "iss" de los tokens.

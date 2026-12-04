@@ -12,7 +12,7 @@ import { handleProcess, parseRequest, Storage } from "../src/server.js";
 import { computeStats, textureGpuBytes } from "../src/stats.js";
 import { renderRGBA } from "../src/thumbnail.js";
 import { validate } from "../src/validate.js";
-import { makeModel, MB, STEAM_CHARACTER, SWITCH_CHARACTER, toGlb } from "./fixtures.js";
+import { addFlatSphere, makeModel, MB, STEAM_CHARACTER, SWITCH_CHARACTER, toGlb } from "./fixtures.js";
 
 describe("ficha técnica", () => {
   it("cuenta triángulos, vértices y materiales por instancia dibujada", async () => {
@@ -156,6 +156,23 @@ describe("optimización", () => {
     expect(variant.lods[2].triangles).toBeLessThan(variant.lods[1].triangles);
     expect(variant.thumbnail.byteLength).toBeGreaterThan(1000);
     expect(variant.warnings).toEqual([]);
+  }, 120_000);
+
+  it("simplifica también las piezas de triángulos sueltos sin aplastar el resto del modelo", async () => {
+    // Cuerpo liso (~46 000 triángulos) + una pieza de ~24 000 triángulos sueltos con sombreado plano
+    const doc = await makeModel({ segments: 160, rings: 145 });
+    const mesh = doc.getRoot().listMeshes()[0];
+    mesh.addPrimitive(addFlatSphere(doc, 110, 110, 0.8).setMaterial(mesh.listPrimitives()[0].getMaterial()));
+    const glb = await toGlb(doc);
+    const variant = await optimizeFor(glb, SWITCH_CHARACTER);
+
+    expect(overBudget(variant.stats, SWITCH_CHARACTER)).toEqual([]);
+    expect(variant.steps.map((s) => s.detail).join(" ")).toContain("aristas duras");
+    expect(variant.warnings.join(" ")).not.toContain("no baja más");
+    // Las dos piezas bajan en la misma proporción: el cuerpo no se sacrifica para compensar la otra
+    const prims = (await (await getIO()).readBinary(variant.glb)).getRoot().listMeshes()[0].listPrimitives();
+    const tris = prims.map((p) => (p.getIndices() ?? p.getAttribute("POSITION")!).getCount() / 3);
+    expect(Math.min(...tris) / Math.max(...tris)).toBeGreaterThan(0.25);
   }, 120_000);
 
   it("avisa de lo que no puede arreglar solo (huesos)", async () => {
