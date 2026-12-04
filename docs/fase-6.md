@@ -237,7 +237,7 @@ sha256, tamaño, estado). **No hay pasos de pipeline.** Hace falta:
 | Hilo de dependencias | «El jefe caerá en 18 s (antes 30 s)»: cuenta real (vida ÷ daño por segundo) | ⚪ Fórmulas declaradas por juego (`config_dependencies`) |
 | Validación | Error en su propio campo, con borde coral: «Se esperaba número, recibido texto». No deja publicar | ✅ validación de tipos y límites (se comprueba en el bloque) |
 | Interruptor de emergencia | Físico, con tapa de seguridad (abrir la tapa = confirmar), **por plataforma** («Desactivar en: Switch») | ⚪ Interruptores por plataforma en la config (el SDK los recibe filtrados por plataforma) |
-| Doble llave | «Elena ✓ · Jorge (pendiente)» | ✅ approve / reject y la matriz `liveops.approve` |
+| Doble llave | «Noelia ✓ · Jorge (pendiente)» | ✅ approve / reject y la matriz `liveops.approve` |
 | Eventos en vivo | Botones grandes (Doble XP, Lluvia de meteoritos, Invasión), con cuenta atrás y apagado automático («Empieza en 2 h 14 min · se apaga el lunes 08:00») | ⚪ `live_events` programados; el controlador de fondo los enciende y apaga |
 | Grupo de control | «Grupo de control: 5 %»: no recibe el evento | ⚪ Asignación determinista por id anónimo del jugador (hash) |
 | Despliegue gradual | «Publicar al 10 % → 50 % → 100 %», con anillos de propagación **bien visibles** | ⚪ Hoy los rollouts graduales son de builds. Hay que extenderlos a versiones de configuración, reutilizando el controlador estadístico |
@@ -328,7 +328,7 @@ todo lo «imposible» de esta pantalla es posible con nuestras demos.
 | Estado por plataforma | Panel con versión, % y tendencia | ✅ |
 | «¿Podemos publicar hoy?» | Lo responde Ctrl+K | Capa de IA |
 | Publicar / Rollback | Botones | ✅ |
-| **Sala de guerra (B)** | «Sala de guerra · Lanzamiento 1.4.3 · T+00:42». Una tarjeta por plataforma con responsable (**foto**), estado y siguiente hito («Ana · 50 % · siguiente: 100 % a las 19:00»). Actividad en directo («Elena aprobó ampliar Steam al 50 %»). «Lanzamiento sincronizado · 3 de 4 plataformas listas». Aviso de IA. «Mantener el plan» y «Pausar lanzamiento» | 🟡 La crónica y el SSE ✅. ⚪ `launches` (lanzamiento coordinado, responsables, hitos y espera sincronizada) |
+| **Sala de guerra (B)** | «Sala de guerra · Lanzamiento 1.4.3 · T+00:42». Una tarjeta por plataforma con responsable (**foto**), estado y siguiente hito («Ana · 50 % · siguiente: 100 % a las 19:00»). Actividad en directo («Noelia aprobó ampliar Steam al 50 %»). «Lanzamiento sincronizado · 3 de 4 plataformas listas». Aviso de IA. «Mantener el plan» y «Pausar lanzamiento» | 🟡 La crónica y el SSE ✅. ⚪ `launches` (lanzamiento coordinado, responsables, hitos y espera sincronizada) |
 | Extra · simulacro de día de lanzamiento | Lanzamiento acelerado con un problema incluido para practicar (game day), usando el generador de tráfico de la demo | ⚪ |
 
 **Correcciones**
@@ -500,7 +500,7 @@ caducidad en RLS, matriz única de permisos, y crónica encadenada con su verifi
 | Kit de bienvenida | Plantilla por rol con accesos, conexiones y lista de pasos | ⚪ |
 | Salida segura | Revoca todo y reasigna el trabajo pendiente sin borrar la autoría | 🟡 Quitar al miembro ✅ (la crónica primero); falta reasignar |
 | Simulador de accesos | Elegir rol o persona → el edificio ilumina en cian lo que abre, y lo cerrado queda **en gris**. «Artista → Director/a: + aprobar assets» | ✅ la matriz (`GET /v1/permissions`) lo calcula. Solo interfaz |
-| Guardián de producción | Reglas de aprobación por acción crítica: «Publicar en producción · 2 aprobaciones: Jorge ✓ · Elena (pendiente)», con llaves de colores | 🟡 La doble llave de LiveOps ✅. ⚪ reglas configurables y aplicadas también a publicar builds |
+| Guardián de producción | Reglas de aprobación por acción crítica: «Publicar en producción · 2 aprobaciones: Jorge ✓ · Noelia (pendiente)», con llaves de colores | 🟡 La doble llave de LiveOps ✅. ⚪ reglas configurables y aplicadas también a publicar builds |
 | Limpieza de permisos | «2 accesos sin usar en 30 días · Revisar» | ⚪ último uso por miembro y permiso (sin vigilar a las personas: solo si usó el permiso) |
 | Crónica del estudio | Acciones sobre recursos, encadenadas: «Registro verificado ✓ · sin manipulaciones» | ✅ `audit` y `audit/verify` |
 | Recibos de aprobación | Cada aprobación ligada a la versión exacta; si cambia, hay que aprobar otra vez | 🟡 Las aprobaciones de config van por versión ✅; ⚪ assets (sha256) y regla general |
@@ -585,7 +585,7 @@ caducidad en RLS, matriz única de permisos, y crónica encadenada con su verifi
 
 ### A3 · Avatares realistas de personas inventadas para la demo
 
-- Personas: Elena, Jorge, Marcos, Javier, Pablo, Sara, Lucía, Ana, Rafa, y el invitado de «Probar demo»
+- Personas: Noelia, Jorge, Marcos, Javier, Pablo, Sara, Lucía, Ana, Rafa, y el invitado de «Probar demo»
   (que elige uno de varios al entrar).
 - **Personas ficticias generadas con IA**, nunca fotos de gente real ni de famosos. Mismo estilo: retrato, fondo
   oscuro, luz suave. Diversas.
@@ -682,9 +682,11 @@ pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una
 
 - **Retratos de la demo en `services/api/app/demo_avatars/`**, no en `apps/web/public/avatars/`: la siembra los guarda
   como cualquier foto de perfil (misma URL, misma caché, mismo recorte a 256 px) y, si falta un archivo, esa persona
-  sale con sus iniciales sin pedir nada que dé 404. Falta que Darío genere las imágenes (`docs/fase-6-prompts.md`).
+  sale con sus iniciales sin pedir nada que dé 404. Retratos generados por Darío el 4 dic (originales en
+  `docs/imagenes-generadas/`, fuera de git; WebP de 512 px y menos de 40 KB). **Elena pasa a llamarse Noelia** en la
+  demo y en todos los textos de las pantallas (doble llave, crónica, sala de guerra, guardián de producción…).
 - **Equipo de la demo ampliado**: Jorge (administración), Javier y Ana (desarrollo), Pablo (QA) y Rafa (arte), además
-  de Lucía, Marcos, Elena y Sara.
+  de Lucía, Marcos, Noelia y Sara.
 - **Elegir cara de invitado al entrar en la demo** pasa al bloque 6.3 (es parte de la portada). Hoy el visitante lleva
   `invitado-1` si existe. Es una cuenta compartida: no sube fotos ni se borra.
 - **«Borrar mi cuenta»** deja la fila anónima («Cuenta borrada»), porque la crónica encadenada apunta a ella. Los

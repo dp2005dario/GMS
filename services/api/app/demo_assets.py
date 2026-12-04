@@ -273,7 +273,7 @@ CATALOG: tuple[DemoAsset, ...] = (
             ),
             Review("sara@demo.gms", 2, "review", "Ya tiene esqueleto y las 5 animaciones."),
             Review(
-                "elena@demo.gms",
+                "noelia@demo.gms",
                 2,
                 None,
                 "En el ataque, la espada atraviesa la capa un instante (fotograma 0,6 s).",

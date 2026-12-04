@@ -29,7 +29,7 @@ def report(http, key, **extra):
 
 def test_game_reports_a_bug_with_replay_and_screenshot(client):
     studio, base, key = setup(client, "QA Uno")
-    first = report(client, key, reporter="Elena", config_version=3, client={"fps": 58, "ua": "test"})
+    first = report(client, key, reporter="Noelia", config_version=3, client={"fps": 58, "ua": "test"})
     assert first.status_code == 201 and first.json()["number"] == 1
     assert report(client, key).json()["number"] == 2  # numeración correlativa por juego
 

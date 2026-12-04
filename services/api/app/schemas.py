@@ -274,7 +274,7 @@ class BugReportIn(BaseModel):
     title: str = Field(min_length=3, max_length=120, examples=["El turbo no se recarga tras chocar"])
     description: str | None = Field(default=None, max_length=2000)
     severity: Severity = "medium"
-    reporter: str | None = Field(default=None, max_length=60, examples=["Elena (QA)"])
+    reporter: str | None = Field(default=None, max_length=60, examples=["Noelia (QA)"])
     config_version: int | None = Field(default=None, ge=0)
     replay: dict = Field(description="Repetición exacta de los últimos segundos (formato v1 de las demos)")
     screenshot: str | None = Field(default=None, max_length=3_000_000, description="JPEG o PNG en base64")

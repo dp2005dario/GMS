@@ -29,7 +29,7 @@ Después, **un mensaje por persona**. Espera a que salga cada imagen antes de pe
 
 | Archivo | Prompt |
 | --- | --- |
-| `elena.png` | `Portrait: Elena, creative director, Spanish woman in her early 40s, shoulder-length dark brown wavy hair, confident warm smile, black turtleneck.` |
+| `noelia.png` | `Portrait: Noelia, creative director, Spanish woman in her early 40s, shoulder-length dark brown wavy hair, confident warm smile, black turtleneck.` |
 | `jorge.png` | `Portrait: Jorge, producer, Spanish man in his late 30s, short black hair, trimmed beard, light blue shirt with rolled sleeves.` |
 | `marcos.png` | `Portrait: Marcos, 3D artist, man in his early 30s, curly light brown hair, round glasses, grey hoodie.` |
 | `javier.png` | `Portrait: Javier, programmer, man in his late 20s, short dark hair with fade, clean-shaven, dark green t-shirt.` |

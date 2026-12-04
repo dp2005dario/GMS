@@ -153,7 +153,7 @@ export function BugReporter({
               </fieldset>
               <label>
                 Tu nombre <span className="muted">(opcional)</span>
-                <input value={reporter} onChange={(e) => setReporter(e.target.value)} maxLength={60} placeholder="Elena (QA)" />
+                <input value={reporter} onChange={(e) => setReporter(e.target.value)} maxLength={60} placeholder="Noelia (QA)" />
               </label>
             </div>
             {error && <p className="form-error">{error}</p>}

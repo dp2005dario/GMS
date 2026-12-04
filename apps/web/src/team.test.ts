@@ -52,8 +52,8 @@ group("grantableRoles", () => {
 
 group("describe (la crónica en frases)", () => {
   it("invitaciones y miembros", () => {
-    expect(describe({ action: "invitation.created", data: { role: "qa", note: "Elena" } })).toBe(
-      "creó una invitación como QA («Elena»)",
+    expect(describe({ action: "invitation.created", data: { role: "qa", note: "Noelia" } })).toBe(
+      "creó una invitación como QA («Noelia»)",
     );
     expect(describe({ action: "member.joined", data: { role: "artist", games: ["Cripta"] } })).toBe(
       "entró en el equipo como arte (pase de freelance)",

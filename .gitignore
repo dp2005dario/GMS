@@ -15,3 +15,6 @@ apps/web/public/assets/sketchfab/*.glb
 
 # Capturas de comprobación de la fase 6 (imagen asentada al lado de GMS); no se suben
 /capturas/
+
+# Retratos originales de la demo (PNG de 2 MB): en git solo van los WebP de services/api/app/demo_avatars/
+docs/imagenes-generadas/*.png

@@ -94,7 +94,7 @@ def test_demo_museum_is_seeded_with_reviews_versions_and_a_duplicate(client, dem
     assert captain["license"] == "CC BY 4.0" and captain["review_status"] == "review"
     assert [r["to_status"] for r in captain["reviews"] if r["to_status"]] == ["review", "changes_requested", "review"]
     attack = next(r for r in captain["reviews"] if r["anchor"] and r["anchor"].get("animation"))
-    assert attack["anchor"]["animation"] == "Attack" and attack["author_name"] == "Elena Ruiz"
+    assert attack["anchor"]["animation"] == "Attack" and attack["author_name"] == "Noelia Ruiz"
 
     car = client.get(f"{base}/mad-a14", headers=headers).json()
     assert car["review_status"] == "approved" and car["license"] == "CC BY-NC 4.0"

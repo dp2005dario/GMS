@@ -21,7 +21,7 @@ Keycloak como intermediario (identity brokering), con botones con su logo oficia
 - Vincular varios proveedores a la misma cuenta (si el email coincide, se pide confirmar).
 
 ## 3 · Avatares de la demo con aspecto de personas reales
-- Las personas de la demo (Elena, Jorge, Marcos, Javier, Pablo, Sara, Lucía, Ana, Rafa…) y el usuario
+- Las personas de la demo (Noelia, Jorge, Marcos, Javier, Pablo, Sara, Lucía, Ana, Rafa…) y el usuario
   invitado de «Probar demo» tienen **fotos realistas como en las imágenes asentadas**.
 - Deben ser **personas inventadas** (generadas con IA, p. ej. Gemini/ChatGPT, o un banco CC0), nunca fotos de
   gente real ni famosos. Coherentes en estilo (retrato, fondo oscuro, luz suave) y diversas.

@@ -47,7 +47,7 @@ def studio(client, request):
 
 
 def test_an_invitation_link_lets_someone_join_once(client, studio):
-    created = invite(client, studio["owner"], studio["id"], role="qa", note="Elena, QA")
+    created = invite(client, studio["owner"], studio["id"], role="qa", note="Noelia, QA")
     token = created["token"]
     assert token.startswith("gmsinv_") and created["path"] == f"/invitacion#t={token}"
     assert created["status"] == "pending"
@@ -56,11 +56,11 @@ def test_an_invitation_link_lets_someone_join_once(client, studio):
     preview = client.post("/v1/invitations/preview", json={"token": token}).json()
     assert preview["studio"].startswith("Equipo") and preview["role_label"] == "QA" and preview["status"] == "pending"
 
-    elena = user(f"elena-{studio['tag']}")
-    client.get("/v1/me", headers=elena)
-    joined = client.post("/v1/invitations/accept", json={"token": token}, headers=elena)
+    noelia = user(f"noelia-{studio['tag']}")
+    client.get("/v1/me", headers=noelia)
+    joined = client.post("/v1/invitations/accept", json={"token": token}, headers=noelia)
     assert joined.status_code == 200 and joined.json()["role"] == "qa"
-    assert studio["id"] in [s["id"] for s in client.get("/v1/studios", headers=elena).json()]
+    assert studio["id"] in [s["id"] for s in client.get("/v1/studios", headers=noelia).json()]
 
     # De un solo uso
     other = user(f"otra-{studio['tag']}")
@@ -69,8 +69,8 @@ def test_an_invitation_link_lets_someone_join_once(client, studio):
     assert again.status_code == 410 and "ya se usó" in again.json()["detail"]
 
     members = client.get(f"/v1/studios/{studio['id']}/members", headers=studio["owner"]).json()
-    elena_row = next(m for m in members if m["email"].startswith("elena-"))
-    assert elena_row["role"] == "qa" and elena_row["note"] == "Elena, QA" and elena_row["invited_by"]
+    noelia_row = next(m for m in members if m["email"].startswith("noelia-"))
+    assert noelia_row["role"] == "qa" and noelia_row["note"] == "Noelia, QA" and noelia_row["invited_by"]
 
     # La base guarda el sha256, nunca el secreto; la crónica tampoco lo tiene
     stored = sql(OWNER_URL, "SELECT token_hash FROM invitations WHERE id = $1", created["id"])[0]["token_hash"]

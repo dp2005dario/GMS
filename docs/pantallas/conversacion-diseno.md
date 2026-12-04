@@ -1503,7 +1503,7 @@ This attached image is the approved concept for Screen 3 "LiveOps". Keep its lay
 - Replace the three sliders with elegant circular PRECISION DIALS. Each dial shows a green "safe corridor" band, an amber warning zone and the current/new value. "daño_espada: 40 → 65" is slightly beyond the safe corridor (32–55), with a small note "Fuera del rango seguro · requiere aprobación".
 - A thin glowing DEPENDENCY THREAD links "daño_espada" to "vida_jefe" with a label "El jefe caerá en 18 s (antes 30 s)".
 - Show the validation error attached to its own field (red border on "probabilidad_botín": "Se esperaba número, recibido texto").
-- The kill-switch becomes a physical emergency switch with a flip-up safety cover, plus a "Doble llave" indicator with two key icons: "Elena ✓" and "Jorge (pendiente)".
+- The kill-switch becomes a physical emergency switch with a flip-up safety cover, plus a "Doble llave" indicator with two key icons: "Noelia ✓" and "Jorge (pendiente)".
 - Live events as large pads ("Doble XP", "Lluvia de meteoritos", "Invasión"); "Doble XP" shows a countdown arc "Empieza en 2 h 14 min · se apaga el lunes 08:00".
 - Around the hologram, concentric PROPAGATION RINGS showing 10% reached, the rest dim.
 - Rollout panel with an "Escudo automático" line: "Revertir si crashes > 0,9 % en Switch".
@@ -1525,7 +1525,7 @@ imagen a y duelom 8imagen a/b
 
 Las dos han quedado muy bien. Para mí, la pantalla 3 está lista para asentar.
 
-Imagen A (edición segura): los diales con su rango seguro sustituyen genial a los deslizadores, el aviso "El jefe caerá en 18 s (antes 30 s)" se entiende al instante, y el interruptor rojo con tapa y la doble llave (Elena ✓, Jorge pendiente) son de película. El escudo automático, la lectura de la IA y el error pegado a su campo también están perfectos.
+Imagen A (edición segura): los diales con su rango seguro sustituyen genial a los deslizadores, el aviso "El jefe caerá en 18 s (antes 30 s)" se entiende al instante, y el interruptor rojo con tapa y la doble llave (Noelia ✓, Jorge pendiente) son de película. El escudo automático, la lectura de la IA y el error pegado a su campo también están perfectos.
 
 Imagen B (duelo A/B): el "VS" entre las dos arenas es el gran momento de la demo. Con las métricas debajo de cada una, la insignia de "Ganadora probable" y el botón "Publicar B al 100 %", se entiende sin explicar nada.
 
@@ -2048,7 +2048,7 @@ Imagen B: sala de guerra
 Same Screen 5, same shell, logos and style, now in "SALA DE GUERRA" launch mode for "Lanzamiento 1.4.3":
 - The river in the center, with a top banner "Sala de guerra · Lanzamiento 1.4.3 · T+00:42".
 - Around it, 4 compact platform cards (with official logos), each with an owner avatar and name, status and next milestone: Steam "Ana · 50 % · siguiente: 100 % a las 19:00"; PlayStation "Jorge · esperando certificación"; Nintendo Switch "Lucía · lista · espera sincronizada"; Web "Javier · 100 % · estable".
-- A live decision feed on the right: "Elena aprobó ampliar Steam al 50 %", "Jorge: Sony responde mañana".
+- A live decision feed on the right: "Noelia aprobó ampliar Steam al 50 %", "Jorge: Sony responde mañana".
 - A "Lanzamiento sincronizado" bar: "3 de 4 plataformas listas".
 - An AI line: "Switch: +40 % errores de memoria vs PC en 1.4.3 · revisar antes de abrir".
 - All text in Spanish, minimal and legible.
@@ -2769,10 +2769,10 @@ Screen 9: TEAM, PERMISSIONS AND SETTINGS. Same app shell as the approved screens
 This is the studio's control room: who is on the team, what each person can do, and how GMS is configured.
 
 Must include (minimal, elegant, legible, in Spanish):
-- Team members with photo/initials, role and online presence: "Elena · Directora creativa", "Jorge · Productor", "Marcos · Artista 3D", "Javier · Programador", "Pablo · QA", "Sara · Freelance (acceso hasta 31 dic)".
+- Team members with photo/initials, role and online presence: "Noelia · Directora creativa", "Jorge · Productor", "Marcos · Artista 3D", "Javier · Programador", "Pablo · QA", "Sara · Freelance (acceso hasta 31 dic)".
 - Roles: Admin, Productor, Director/a, Artista, Programador, QA, Freelance, and what each can do (approve assets, launch builds, change LiveOps, publish).
 - A security rule: "Doble llave para publicar en producción".
-- An activity log: "Elena aprobó Espada rúnica v3 · hace 2 h", "Jorge amplió Steam al 50 % · hace 1 h".
+- An activity log: "Noelia aprobó Espada rúnica v3 · hace 2 h", "Jorge amplió Steam al 50 % · hace 1 h".
 - Storage quota "18,4 de 25 GB" and a cleanup rule "Conservar las últimas 10 builds".
 - Connections: Discord, GitHub, Blender, Godot and "IA local (Ollama)", each with status.
 - A button "+ Invitar por email".
@@ -2909,7 +2909,7 @@ This attached image is the approved concept for Screen 9 (the isometric studio b
 - Top tabs: "Personas · Accesos (active, violet) · Auditoría · Infraestructura".
 - A floor selector like an elevator on the side of the building: "Producción · QA · Programación · Arte".
 - ACCESS SIMULATOR: the role "Artista" is selected; the building lights in cyan the doors it can open (Arte, Assets) and shows locked doors in gray (Builds, Producción). A small compare chip: "Artista → Director/a: + aprobar assets".
-- A "Guardián de producción" card: "Publicar en producción · 2 aprobaciones: Jorge ✓ · Elena (pendiente)", with two colored key icons.
+- A "Guardián de producción" card: "Publicar en producción · 2 aprobaciones: Jorge ✓ · Noelia (pendiente)", with two colored key icons.
 - A freelance pass card: "Sara · Animaciones del jefe final · hasta 31 dic · solo Arte y Blender".
 - A small alert: "2 accesos sin usar en 30 días · Revisar".
 - All text in Spanish, minimal and legible.
@@ -2926,7 +2926,7 @@ Same Screen 9, same shell and building style, now in "SIMULACRO" mode:
 
 Las dos han quedado de lo mejor de todo el proyecto. El edificio funciona de maravilla: plantas por departamento, gente en sus salas, carteles con candado y el ascensor de departamentos a la derecha.
 
-Imagen A (accesos): el simulador con "Artista" (puede entrar en Arte y Assets; Builds y Producción, cerradas), la comparación "Artista → Director/a: + aprobar assets", el guardián de producción con las dos llaves (Jorge ✓, Elena pendiente), el pase de freelance de Sara y el aviso de "2 accesos sin usar en 30 días".
+Imagen A (accesos): el simulador con "Artista" (puede entrar en Arte y Assets; Builds y Producción, cerradas), la comparación "Artista → Director/a: + aprobar assets", el guardián de producción con las dos llaves (Jorge ✓, Noelia pendiente), el pase de freelance de Sara y el aviso de "2 accesos sin usar en 30 días".
 
 Imagen B (simulacro): el botón "Simular cuenta comprometida", el edificio en coral marcando lo que alcanzaría esa cuenta, el resumen "3 zonas · 0 en producción (doble llave ✓)", el almacenamiento por tipo (que además suma bien: 12,6 + 3,8 + 1,2 + 0,8 = 18,4 GB), el simulador de limpieza, Ollama apagado con su consecuencia y la crónica "Registro verificado ✓ · sin manipulaciones".
 
@@ -2934,7 +2934,7 @@ Lo que corregiremos al programarla:
 
 Imagen A: en el edificio, las plantas a las que el Artista no puede entrar (Producción, Programación) deberían verse apagadas o en gris. Ahora todas brillan igual.
 Imagen B: las zonas a las que sí llegaría la cuenta (Builds, Programación, LiveOps) aparecen con candado cerrado, y debería ser al revés: candado abierto en coral para lo alcanzable y cerrado para lo protegido.
-⚠️ Privacidad: en la crónica aparece "Javier accedió a Programación hace 32 min". Eso registra por dónde se mueve una persona, justo lo que dijimos que no haríamos. La crónica solo registrará acciones sobre recursos: "Javier lanzó la build 1.4.3", "Elena aprobó Espada rúnica v3".
+⚠️ Privacidad: en la crónica aparece "Javier accedió a Programación hace 32 min". Eso registra por dónde se mueve una persona, justo lo que dijimos que no haríamos. La crónica solo registrará acciones sobre recursos: "Javier lanzó la build 1.4.3", "Noelia aprobó Espada rúnica v3".
 📋 Especificación final de la pantalla 9: "Equipo, permisos y ajustes"
 Elemento	Funcionalidad
 Edificio del estudio 3D	Plantas por departamento, personas en su sala según su disponibilidad, puertas con candado por acceso

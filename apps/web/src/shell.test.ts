@@ -30,7 +30,7 @@ describe("atajos", () => {
 
 describe("colores de persona", () => {
   it("son estables y nunca colores de estado", () => {
-    expect(personColor("Elena")).toBe(personColor("Elena"));
+    expect(personColor("Noelia")).toBe(personColor("Noelia"));
     const estados = ["#5CC8FF", "#B7F36B", "#FF7A59", "#8B7BFF"];
     for (const c of PERSON_COLORS) expect(estados).not.toContain(c.toUpperCase());
   });

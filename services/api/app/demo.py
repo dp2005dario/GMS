@@ -66,14 +66,14 @@ TEAM = [
     ("marcos@demo.gms", "Marcos Vidal", "developer"),
     ("javier@demo.gms", "Javier Molina", "developer"),
     ("ana@demo.gms", "Ana Torres", "developer"),
-    ("elena@demo.gms", "Elena Ruiz", "qa"),
+    ("noelia@demo.gms", "Noelia Ruiz", "qa"),
     ("pablo@demo.gms", "Pablo Serrano", "qa"),
     ("sara@demo.gms", "Sara Gil", "artist"),
     ("rafa@demo.gms", "Rafa Ndiaye", "artist"),
 ]
 
 # Retratos de personas ficticias generadas con IA (ver CREDITOS.md). El nombre del archivo es el del email
-# (elena.webp para elena@demo.gms); el visitante usa invitado-1. Si falta un archivo, esa persona va con iniciales.
+# (noelia.webp para noelia@demo.gms); el visitante usa invitado-1. Si falta un archivo, esa persona va con iniciales.
 DEMO_AVATARS = Path(__file__).parent / "demo_avatars"
 
 # Bugs de ejemplo. Sus repeticiones se generaron con las simulaciones reales de las demos
@@ -86,7 +86,7 @@ BUGS = {
             "Un rival atraviesa a otro en la recta de meta",
             "En la salida, dos rivales se solapan un instante en vez de chocar. Pasa en la primera vuelta.",
             "medium",
-            "elena@demo.gms",
+            "noelia@demo.gms",
             "qa",
             None,
             20,
@@ -108,7 +108,7 @@ BUGS = {
             "El Rey Esqueleto golpea a través de un pilar",
             "El golpe en el suelo del jefe me alcanza aunque estoy detrás del pilar del noreste.",
             "critical",
-            "elena@demo.gms",
+            "noelia@demo.gms",
             "qa",
             None,
             3,
@@ -116,9 +116,9 @@ BUGS = {
     ],
 }
 
-# Nota de voz de Elena en el bug de la mazmorra. Voz sintetizada con Piper (voz «davefx», CC0);
+# Nota de voz de Noelia en el bug de la mazmorra. Voz sintetizada con Piper (voz «davefx», CC0);
 # el worker de IA la transcribe con Whisper igual que una nota real.
-VOICES = {"dungeon-boss": ("elena-voz.webm", 7.7)}
+VOICES = {"dungeon-boss": ("noelia-voz.webm", 7.7)}
 
 # Builds web extra para enseñar los despliegues graduales. «0.4.0» es la build MALA a propósito:
 # los jugadores simulados que la reciben tienen muchos más errores y menos FPS, así que si alguien
