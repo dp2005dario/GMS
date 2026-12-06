@@ -49,6 +49,7 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 6.2 · Acceso: tema de Keycloak GMS en español (`infra/keycloak/themes/gms`, login + correo, ADR 0014), Google/GitHub/Microsoft/Discord/GitLab activados por `GMS_IDP_*` + `sync.sh`, foto por proveedor, cuentas vinculadas en «Mi perfil», recuperar contraseña y confirmar email con Mailpit. Falta que Darío pruebe cada proveedor (`docs/operaciones/proveedores-de-acceso.md`) | 🟡 |
 | 6.4 · Pantalla 9 · A (Personas y Accesos): motor de escenas 3D (`scene/engine.ts`) y Vista 2D, edificio con una planta por zona de la matriz (`ZONES`), simulador, guardián de producción (despliegues a prod con doble llave, estado `awaiting`), pase de freelance, kit de bienvenida, limpieza de permisos (`permission_uses`), presencia voluntaria, salida segura (`assets.owner_id`), invitar por email, almacenamiento y conexiones reales (ADR 0015) | ✅ |
 | 6.5 · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro): simulacro de cuenta comprometida (`app/oversight.py`, solo lee), recibos de aprobación atados al sha256, desviaciones frente a los accesos acordados (`access_agreements`), conservación de builds (`retention_rules`, estado `purged`), sello de la crónica (ADR 0016) | ✅ |
+| 6.4b · Edificio de la pantalla 9 renderizado en Blender (ADR 0017): `render/edificio/` (escena, capas, publicar), personas de Mixamo (`render/comun/personas.py`), web `BuildingScene.tsx` + `scene/edificio.ts` (puro) + `scene/edificioGl.ts` (WebGL2). Render genérico: nombre del estudio, letreros y equipo real los pone la web. Vídeos en la Release `escenas-v1` (`sh scripts/escenas.sh`). **Espera el «ASENTADO»** | 🟡 |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
 ## Arquitectura
@@ -125,6 +126,10 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 
 ## Lecciones aprendidas (no repetir)
 
+- Escenas de Blender: todo lo propio de un estudio (nombre, letreros, personas reales) va **encima, en la web**; el render
+  es el mismo para todos. Lecciones de Blender (holdout que no se hereda, AgX, memoria de Mixamo…) en `render/README.md`.
+- Sin Python ni Pillow en este PC para imágenes: Blender (`-b --factory-startup -P script.py`) con numpy sirve para
+  recortar y comparar; ffmpeg va en Docker (`linuxserver/ffmpeg`: SVT-AV1, x264, libwebp).
 - Fase 6: las clases CSS nuevas del marco llevan el prefijo `shell-` (`.screen-card`, `.screen-head` y `.screen-icon` ya los usa la portada y chocaron). Antes de crear una clase, `grep` en `styles.css`.
 - Comprobación visual de cada bloque: Playwright a 1440×810 con la imagen asentada al lado; las capturas van a `capturas/<bloque>/` (fuera de git).
 - Para iniciar sesión con Keycloak desde Playwright en Docker, entra por `http://localhost:8090` (la regla del resolver lo

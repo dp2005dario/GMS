@@ -1145,6 +1145,41 @@ button.shell-screen:hover, button.shell-screen[aria-expanded="true"] { border-co
 .shell-elevator-floor.closed { color: #7c8496; }
 .shell-elevator-floor.active { color: #fff; border-color: var(--cyan); background: rgba(92, 200, 255, 0.14); box-shadow: 0 0 14px rgba(92, 200, 255, 0.3); }
 .shell-building-tools { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 10px; }
+/* Edificio renderizado en Blender (ADR 0017): vídeo en WebGL2 y, encima, lo de cada estudio */
+.shell-scene { overflow: hidden; }
+.shell-scene-gl, .shell-scene-poster { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.shell-scene-poster { object-fit: cover; }
+.shell-scene-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.shell-scene-poster-world { position: absolute; inset: 0; width: 100%; height: 100%; }
+.shell-scene-hits { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.shell-scene-hits polygon { fill: transparent; pointer-events: all; cursor: pointer; transition: fill 0.2s; }
+.shell-scene-hits polygon:hover { fill: rgba(139, 123, 255, 0.1); }
+.shell-scene-hits polygon.tinted.read { fill: rgba(91, 98, 116, 0.55); }
+.shell-scene-hits polygon.tinted.closed { fill: rgba(20, 22, 30, 0.75); }
+.shell-scene-hits polygon.tinted.reachable { fill: rgba(255, 122, 89, 0.4); }
+.shell-scene-sign { position: absolute; left: 0; top: 0; width: 640px; height: 90px; transform-origin: 0 0; display: grid; place-items: center; white-space: nowrap; font-weight: 700; letter-spacing: 0.02em; color: #f4f0ff; text-shadow: 0 0 4px #fff, 0 0 10px #b9a6ff, 0 0 22px #8b7bff, 0 0 44px #6a58f0; }
+.shell-scene-sign .flicker { animation: shell-scene-neon 7s infinite; }
+@keyframes shell-scene-neon { 0%, 91%, 95%, 100% { opacity: 1; } 92% { opacity: 0.72; } 93.5% { opacity: 0.95; } 94% { opacity: 0.8; } }
+.shell-scene-cabin { position: absolute; display: block; }
+.shell-scene-cabin-glow { position: absolute; border-radius: 6px; pointer-events: none; background: radial-gradient(ellipse at 50% 60%, rgba(150, 220, 255, 0.85), rgba(92, 200, 255, 0.25) 45%, transparent 72%); mix-blend-mode: screen; filter: blur(2px); }
+.shell-scene-cabin-screen { position: absolute; left: 0; top: 0; width: 160px; height: 72px; transform-origin: 0 0; display: grid; place-items: center; font: 700 20px/1 Inter, system-ui, sans-serif; color: #bfeaff; background: #050a18; text-shadow: 0 0 6px #5cc8ff; white-space: nowrap; overflow: hidden; }
+.shell-scene-labels { position: absolute; inset: 0; pointer-events: none; }
+.shell-scene-plaque { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; color: #eef0ff; background: rgba(12, 14, 26, 0.78); border: 1.5px solid var(--dep); box-shadow: 0 0 12px color-mix(in srgb, var(--dep) 55%, transparent), inset 0 0 10px color-mix(in srgb, var(--dep) 25%, transparent); pointer-events: auto; cursor: pointer; backdrop-filter: blur(3px); white-space: nowrap; }
+.shell-scene-plaque svg { color: var(--dep); }
+.shell-scene-plaque.read { --dep: #5b6274; }
+.shell-scene-plaque.closed { --dep: #2c303b; color: #9aa0b4; }
+.shell-scene-plaque.reachable { --dep: var(--coral); }
+.shell-scene-plaque.active { transform-style: flat; box-shadow: 0 0 20px var(--dep), inset 0 0 14px color-mix(in srgb, var(--dep) 35%, transparent); }
+.shell-scene-people { position: absolute; inset: 0; }
+.shell-scene-bubble { position: absolute; left: 0; top: 0; padding: 2px; border-radius: 50%; background: rgba(10, 12, 22, 0.85); box-shadow: 0 0 0 1.5px var(--persona, #8b7bff), 0 2px 8px rgba(0, 0, 0, 0.6); pointer-events: auto; }
+.shell-scene-bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px; transform: translateX(-50%) rotate(45deg); background: rgba(10, 12, 22, 0.85); box-shadow: 1.5px 1.5px 0 0 var(--persona, #8b7bff); z-index: -1; }
+.shell-scene-bubble .avatar { display: block; border-radius: 50%; }
+.shell-scene-bubble.more { width: 30px; height: 30px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--text); }
+.shell-scene-presence { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #0a0c16; background: #5b6274; }
+.shell-scene-presence.available { background: #3ee08f; }
+.shell-scene-presence.busy { background: #ff5f6d; }
+.shell-scene-presence.away { background: #ffb84d; }
+@media (prefers-reduced-motion: reduce) { .shell-scene-sign .flicker { animation: none; } }
 .shell-building-legend { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; font-size: 11px; color: var(--text-2); background: rgba(10, 12, 20, 0.7); }
 .shell-building-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .shell-building-legend i.open { background: linear-gradient(90deg, #a66bff, #ff5fa2, #3ee08f, #4f9dff); }

@@ -1,4 +1,5 @@
-// Edificio del estudio: la escena 3D (diferida) o su Vista 2D accesible, con el ascensor de departamentos.
+// Edificio del estudio: la escena renderizada en Blender (diferida, ADR 0017) o su Vista 2D accesible, con el ascensor
+// de departamentos.
 import { lazy, Suspense, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { elevatorKey, PRESENCE_LABEL, type FloorState, type Zone } from "../../building";
@@ -8,7 +9,7 @@ import type { Member } from "../../team";
 import { Avatar } from "../Avatar";
 import { LockIcon } from "../Icons";
 
-const Building3D = lazy(() => import("./Building3D"));
+const BuildingScene = lazy(() => import("./BuildingScene"));
 
 export type FloorMode = "normal" | "simulate";
 
@@ -66,7 +67,7 @@ export function StudioBuilding({
     <div className="shell-building">
       {view === "3d" ? (
         <Suspense fallback={<div className="shell-building-canvas shell-building-loading">Levantando el edificio…</div>}>
-          <Building3D
+          <BuildingScene
             studio={sign}
             floors={floors}
             states={states}
@@ -83,7 +84,7 @@ export function StudioBuilding({
       <div className="shell-building-tools">
         {canGo3d && (
           <button className="shell-chip-button" onClick={() => setView(view === "3d" ? "2d" : "3d")} aria-pressed={view === "2d"}>
-            {view === "3d" ? "Vista 2D" : "Vista 3D"}
+            {view === "3d" ? "Vista 2D" : "Edificio"}
           </button>
         )}
         {states && !drill && (

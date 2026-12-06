@@ -479,7 +479,7 @@ export function MembersCard({
       <ul>
         {list.map((m) => (
           <li key={m.user_id} className={m.status}>
-            <button onClick={() => onOpen(m)} aria-label={`${m.name}: ver detalles`}>
+            <button onClick={() => onOpen(m)}>
               <Avatar name={m.name} photo={m.avatar_url} size={34} />
               <span className="shell-member-text">
                 <b>
@@ -489,6 +489,8 @@ export function MembersCard({
                 {m.expires_at && <span className="shell-member-until">Acceso {accessLabel(m.expires_at)}</span>}
               </span>
               {m.status === "expired" ? <span className="shell-presence none">Pase caducado</span> : <Presence value={m.presence} />}
+              {/* El nombre accesible empieza por el texto visible (WCAG 2.5.3): «Lucía Directora… · ver detalles» */}
+              <span className="visually-hidden"> · ver detalles de {m.name}</span>
             </button>
           </li>
         ))}

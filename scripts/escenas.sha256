@@ -1,0 +1,13 @@
+# sha256 y ruta de los vídeos del edificio (Release escenas-v1). Lo escribe render/edificio/publicar.sh
+597c3a5e1958ddb6431a1c83adda45874503ddbf5060ea55894f3640928f481b  apps/web/public/escenas/edificio/edificio.webm
+8a033c1af7057d9ed60ef63269f1a668cebf616ab1785f4fd63829d20d60045f  apps/web/public/escenas/edificio/plano-0.webm
+31c760b3abf811eeb7d83bdd88e4e1bafaa039e7c95a86b4bc4c0809b2cb3ae0  apps/web/public/escenas/edificio/plano-1.webm
+d1c3e81d766df12616f8efbbaa8eb2a8ad048870b268d5fd374fb417b7a5cf8e  apps/web/public/escenas/edificio/plano-2.webm
+72b078e8c3eba192c0ab182b45b43fc5ea894b41c888c2c05c3b861411a740e6  apps/web/public/escenas/edificio/plano-3.webm
+d158c66536c71f1e0370c9412d030fbd24a593e5f38358c7680c673b859a27d8  apps/web/public/escenas/edificio/plano-4.webm
+0783000f045c333a5a5fc980acc93348ffd39a08536deee7ed090a931c0c2f72  apps/web/public/escenas/edificio/edificio.mp4
+859968bf823745b1205783edb261d516f0d92d44ca5ca5397cff225eba8235c8  apps/web/public/escenas/edificio/plano-0.mp4
+11baf19c494cb962917ab0648450ce25bfd8b5e937fc27596c7ddb7e4c1844c3  apps/web/public/escenas/edificio/plano-1.mp4
+a57395a6a7f2859ea7c705984e3e98d327d97273ed044c7c8cc2afcdca3ce479  apps/web/public/escenas/edificio/plano-2.mp4
+7f43b2408ff542b6b4664eb0becb3161554ca6cd49d4c8ce831ab8e0b2a7bcc1  apps/web/public/escenas/edificio/plano-3.mp4
+2cd4b12da47127379fd29fe662c7a6b8cf9cc3ae7efb4d1aec9adb7ae9b82592  apps/web/public/escenas/edificio/plano-4.mp4

@@ -90,3 +90,33 @@ Dos técnicas, según lo que tenga que hacer cada escena.
   - cada primer plano solo cuando se elige su planta.
 - El motor de Three.js del 6.4 se queda para las pantallas de la parte B. El edificio pasa a la técnica A, y su
   Three.js se retira cuando el vídeo esté listo.
+
+## Revisión (6 dic 2026): el render es genérico; lo del estudio lo pone la web
+Darío: el edificio lo verá **cualquier estudio**, no solo la demo. El vídeo es el mismo para todos, así que no puede
+llevar nada propio de un estudio.
+
+- **Cartel de la azotea:** el render solo pone «GMS» y deja el hueco del nombre vacío (una franja oscura). La web
+  escribe encima el nombre real del estudio en neón, con la perspectiva del cartel (`matrix3d` desde las cuatro
+  esquinas del hueco, que exportan las anclas: `sign.name`).
+- **Letreros de las plantas:** los pone la web (nombre de la zona, candado y color de su estado), en `plaque`.
+- **Personas del vídeo = figurantes.** El equipo real del estudio va encima: una burbuja por persona con su foto de
+  perfil y su disponibilidad, en su planta (`spots`: la cabeza de los puestos de delante, proyectada). Si hay más
+  gente que sitios, la última burbuja es «+N».
+- **Plano general en la web:** encaja el edificio entero (plantas, cartel y ascensor) en el contenedor; el zoom al
+  primer plano lo hace el propio shader (el lienzo tiene la resolución de la pantalla: no se ve borroso al acercarse).
+- El edificio de Three.js (`scene/building.ts`, `Building3D`) se retira. El motor (`scene/engine.ts`) se queda para
+  las pantallas de la parte B.
+
+### Detalles de la técnica que salieron al hacerlo
+- **Cámara resuelta, no a ojo:** mínimos cuadrados con cinco esquinas del edificio medidas en la imagen. La ilustración
+  no tiene una perspectiva única: el ajuste libre pide 10° de elevación y entonces no se ven los suelos. Se fijan 18°
+  y 8° de giro, y luego se abre el plano para que entre el ascensor del lateral izquierdo.
+- **Mapeo de color Khronos PBR Neutral**, no AgX: AgX lleva los neones y las luces de color al pastel.
+- **Mixamo:** cada FBX trae su prefijo de huesos (`mixamorig:`, `mixamorig7:`…) y se normalizan. Walking no venía
+  «In Place»: se le quita la deriva de la cadera por código. Cada animación se cierra en el bucle con un fundido de
+  NLA al final (el último fotograma enlaza con el primero). Las texturas de 4096 px se reducen a 1024 al cargar
+  (`texture_limit_render` no bastó: la gente ocupaba 2,6 GB de la GPU).
+- **Holdout:** en Blender 5.3 la marca de una colección no se hereda a sus hijas; se marca cada una.
+- Con datos persistentes, un fotograma de 1200 × 1200 a 160 muestras tarda unos 7 s en la RTX 5070: el bucle entero
+  y los cinco primeros planos salen en menos de una hora.
+

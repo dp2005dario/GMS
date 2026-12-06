@@ -20,10 +20,17 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "comun"))
 import blendkit as bk  # noqa: E402
+import personas  # noqa: E402
 
 # ---------- Medidas (metros) ----------
-ANCHO, FONDO = 24.0, 16.0  # forjado
-VUELO = 1.5  # balcón: del cristal al borde del forjado
+# Edificio escalonado, como en la imagen: las fachadas izquierda y trasera están alineadas y cada planta de abajo
+# sobresale un poco más hacia la derecha y hacia delante (su terraza es el balcón de la de arriba).
+ANCHO_ARRIBA, FONDO_ARRIBA = 23.0, 13.0  # forjado de la planta de arriba
+PASO_ANCHO, PASO_FONDO = 1.0, 0.8  # lo que crece cada planta hacia abajo
+IZQUIERDA, ATRAS = -12.0, 7.0  # fachada izquierda y trasera de la planta de arriba
+CRECE_IZQUIERDA = 0.35  # de lo que crece cada planta, la parte que sale por la izquierda
+VUELO = 1.2  # balcón: del cristal al borde del forjado
+CERRADO = 0.3  # el tercio izquierdo de cada fachada es macizo, con puertas y ventanas de luz (como en la imagen)
 ALTO_PLANTA = 4.2
 LOSA = 0.45
 PLAZA = 0.6  # la plaza está elevada
@@ -38,13 +45,20 @@ PLANTAS = [
     ("liveops", "LiveOps", 0xFF5FA2),
     ("produccion", "Producción", 0xA66BFF),
 ]
+# Neón del borde de cada forjado: violeta y azul, como en la imagen (el color del departamento va dentro)
+BORDE = {"qa": 0x8B7BFF, "arte": 0x4F9DFF, "programacion": 0x9B6BFF, "liveops": 0x5C8BFF, "produccion": 0x7B6BFF}
 # El ambiente de dentro (no el neón): como en la imagen asentada
 AMBIENTE = {"qa": 0xE07BFF, "arte": 0x52C8FF, "programacion": 0x5CF29A, "liveops": 0xFF7AA8, "produccion": 0xFFB36B}
 # Cámara: el ángulo y el encuadre de la imagen asentada (ajustados superponiendo el render a 09-equipo-*.png)
-CAMARA = (-8.0, -40.0, 27.0)
-OBJETIVO = (0.4, 0.0, 12.6)
-LENTE = 30.0
-ASCENSOR = Vector((-ANCHO / 2 - 1.9, -FONDO / 2 + 3.2, 0))  # torre de cristal pegada a la fachada izquierda
+# Resuelta por mínimos cuadrados con cinco esquinas del edificio medidas en la imagen, fijando 18° de elevación y 8° de
+# giro (la ilustración no tiene una perspectiva única: el ajuste libre la deja en 10° y entonces no se ven los suelos)
+# Después, el objetivo se corre 1,6 m a la izquierda y la focal baja un poco: así entra el ascensor de cristal del
+# lateral izquierdo (Darío lo pidió; en la imagen no se ve)
+CAMARA = (-6.12, -48.38, 28.34)
+OBJETIVO = (0.75, 0.5, 12.3)
+LENTE = 44.0
+ASCENSOR = Vector((IZQUIERDA - (len(PLANTAS) - 1) * PASO_ANCHO * CRECE_IZQUIERDA - 1.7, ATRAS - 5.6, 0))  # torre de
+# cristal pegada a la fachada izquierda de la planta baja (la más ancha)
 
 
 RADIO = 1.6  # esquinas redondeadas de los forjados
@@ -83,8 +97,28 @@ def base(i: int) -> float:
     return PLAZA + i * ALTO_PLANTA
 
 
+def huella(i: int) -> tuple[float, float, float, float]:
+    """(centro x, centro y, ancho, fondo) del forjado de la planta i (0 = QA, la más grande; len = azotea)."""
+    pasos = max(0, len(PLANTAS) - 1 - i)
+    ancho, fondo = ANCHO_ARRIBA + pasos * PASO_ANCHO, FONDO_ARRIBA + pasos * PASO_FONDO
+    izquierda = IZQUIERDA - pasos * PASO_ANCHO * CRECE_IZQUIERDA
+    return izquierda + ancho / 2, ATRAS - fondo / 2, ancho, fondo
+
+
+def trasladar(col, dx: float, dy: float) -> None:
+    """Lleva lo construido en el origen a su sitio (las plantas se modelan centradas y luego se desplazan)."""
+    for o in col.objects:
+        if o.parent is None:
+            o.location.x += dx
+            o.location.y += dy
+
+
 TECHO = base(len(PLANTAS))
 rng = random.Random(7)
+# Dónde va la gente (se rellena al construir cada planta, ya en coordenadas del mundo)
+ASIENTOS: list[tuple[str, Vector, float]] = []  # (planta, pies, giro)
+DE_PIE: list[tuple[str, Vector, float]] = []
+PASILLOS: list[tuple[str, Vector, Vector]] = []  # (planta, desde, hasta)
 
 
 # ---------- Texturas de pantallas (generadas: deterministas, sin archivos) ----------
@@ -139,20 +173,23 @@ def pantalla_img(nombre: str, color: int, tipo: str, semilla: int, w: int = 256,
 class Mats:
     def __init__(self):
         self.losa = bk.principled("losa", 0x1A1D26, rough=0.35, metal=0.2)
-        self.suelo = bk.principled("suelo_interior", 0x2E241E, rough=0.35, coat=0.3)
+        self.suelo = bk.principled("suelo_interior", 0x18151F, rough=0.3, coat=0.4)
         self.techo = bk.principled("techo", 0x15171D, rough=0.8)
         self.perfil = bk.principled("perfil", 0x0E1016, rough=0.3, metal=0.9)
         self.cristal = bk.cristal("cristal", reflejo=0.35, opacidad=0.08)
         self.cristal_baranda = bk.cristal("cristal_baranda", tinte=0xD8E6FF, reflejo=0.6, opacidad=0.05)
         self.luz_techo = bk.emisivo("luz_techo", 0xFFF3E2, 16)
         self.frente = bk.principled("frente", 0x1B1E2B, rough=0.3, metal=0.6)
-        self.pared = bk.principled("pared", 0x3A3D48, rough=0.6)
+        self.pared = bk.principled("pared", 0x221F33, rough=0.6)
         self.madera = bk.principled("madera", 0x5A3B26, rough=0.45)
         self.monitor = bk.principled("monitor", 0x0B0C10, rough=0.3, metal=0.5)
         self.metal_claro = bk.principled("metal_claro", 0x9AA0AB, rough=0.25, metal=1.0)
         self.terraza = bk.principled("terraza", 0x3A2A20, rough=0.5)
-        self.neones = {k: bk.emisivo(f"neon_{k}", c, 28) for k, _, c in PLANTAS}
-        self.neones_suaves = {k: bk.emisivo(f"neon_suave_{k}", c, 9) for k, _, c in PLANTAS}
+        self.neones = {k: bk.emisivo(f"neon_{k}", BORDE[k], 14) for k, _, _ in PLANTAS}
+        self.neones_suaves = {k: bk.emisivo(f"neon_suave_{k}", BORDE[k], 5) for k, _, _ in PLANTAS}
+        self.puertas_luz = {k: bk.emisivo(f"puerta_luz_{k}", AMBIENTE[k], 1.4) for k, _, _ in PLANTAS}
+        self.puerta_azul = bk.emisivo("puerta_azul", 0x2F7BFF, 1.8)
+        self.puerta_violeta = bk.emisivo("puerta_violeta", 0x9A4BFF, 1.8)
         self.neon_violeta = bk.emisivo("neon_violeta", 0x8B7BFF, 30)
         self.neon_cian = bk.emisivo("neon_cian", 0x5CC8FF, 26)
         self.baliza = bk.emisivo("baliza", 0xFF2A2A, 40)
@@ -162,6 +199,7 @@ class Mats:
 
 
 def planta(i: int, clave: str, color: int, m: Mats, lib: bk.Biblioteca, col):
+    cx, cy, ANCHO, FONDO = huella(i)
     z0 = base(i)
     zc = z0 + LOSA  # suelo terminado
     altura = ALTO_PLANTA - LOSA
@@ -186,7 +224,17 @@ def planta(i: int, clave: str, color: int, m: Mats, lib: bk.Biblioteca, col):
         tam = (largo, 0.02, altura) if eje == "x" else (0.02, largo, altura)
         pos = (0, fijo, zc + altura / 2) if eje == "x" else (fijo, 0, zc + altura / 2)
         if lado == "frente":
-            for t in np.linspace(-largo / 2, largo / 2, 5):
+            # Tercio izquierdo macizo, con marcos y puertas o ventanas de luz; el resto, abierto al interior
+            xc = -hx + CERRADO * 2 * hx
+            bk.caja(f"pared_frente_{clave}", (xc + hx, 0.25, altura), ((xc - hx) / 2, fijo, zc + altura / 2), m.frente, sub)
+            bk.caja(f"tabique_{clave}", (0.2, 2 * hy, altura), (xc, 0, zc + altura / 2), m.pared, sub)
+            huecos = np.linspace(-hx + 1.0, xc - 1.0, 3)
+            for k, xx in enumerate(huecos):
+                luz = (m.puerta_azul, m.puertas_luz[clave], m.puerta_violeta)[(k + i) % 3]
+                alto_h = 2.5 if k % 2 == 0 else 1.6
+                bk.caja("marco", (1.25, 0.1, alto_h + 0.25), (xx, fijo - 0.13, zc + 0.2 + alto_h / 2), m.perfil, sub)
+                bk.caja("hueco_luz", (1.0, 0.06, alto_h), (xx, fijo - 0.17, zc + 0.2 + alto_h / 2), luz, sub)
+            for t in np.linspace(xc, largo / 2, 4):
                 piezas_perfil.append(bk.caja("pilar", (0.22, 0.22, altura), (t, fijo, zc + altura / 2), m.frente, sub))
             continue
         if lado == "atras":
@@ -194,7 +242,7 @@ def planta(i: int, clave: str, color: int, m: Mats, lib: bk.Biblioteca, col):
         elif lado == "izq":
             bk.caja(f"pared_izq_{clave}", (0.25, largo, altura), (fijo, 0, zc + altura / 2), m.frente, sub)
             for k, yy in enumerate(np.arange(-largo / 2 + 1.8, largo / 2 - 1.0, 2.6)):
-                if abs(yy - ASCENSOR.y) < 1.6:
+                if abs(yy + cy - ASCENSOR.y) < 1.6:
                     continue  # ahí está la puerta del ascensor
                 ventana = m.ventana_lateral[clave] if k % 3 else m.puerta_lateral
                 bk.caja("ventana_lateral", (0.06, 1.2, 2.3), (fijo - 0.14, yy, zc + 1.45), ventana, sub)
@@ -221,32 +269,32 @@ def planta(i: int, clave: str, color: int, m: Mats, lib: bk.Biblioteca, col):
     # Paneles de luz del techo, en filas, con el tono del departamento
     luz_techo = bk.emisivo(f"luz_techo_{clave}", AMBIENTE[clave], 4)
     luz_techo.node_tree.nodes["Emission"].inputs["Color"].default_value = tuple(
-        0.65 * c + 0.35 * w for c, w in zip(bk.rgb(AMBIENTE[clave]), (1.0, 0.9, 0.78, 1.0)))
+        0.85 * c + 0.15 * w for c, w in zip(bk.rgb(AMBIENTE[clave]), (1.0, 0.9, 0.78, 1.0)))
     for x in np.arange(-hx + 1.6, hx - 1.0, 2.4):
         for y in (-hy + 2.0, -1.0, 2.2, hy - 1.6):
-            piezas_luz.append(bk.caja("panel_luz", (1.4, 0.22, 0.03), (x, y, z0 + ALTO_PLANTA - 0.02), luz_techo, sub))
+            piezas_luz.append(bk.caja("panel_luz", (1.2, 0.18, 0.03), (x, y, z0 + ALTO_PLANTA - 0.02), luz_techo, sub))
     # Luz real del interior (los paneles se ven; estas iluminan)
     for x in (-hx / 2, hx / 2):
         bpy.ops.object.light_add(type="AREA", location=(x, 0, z0 + ALTO_PLANTA - 0.15))
         luz = bpy.context.active_object
         luz.data.shape = "RECTANGLE"
         luz.data.size, luz.data.size_y = hx - 0.5, 2 * hy - 1.5
-        luz.data.energy = 1000
+        luz.data.energy = 950
         dep = bk.rgb(AMBIENTE[clave])
-        luz.data.color = tuple(0.8 * c + 0.2 * w for c, w in zip(dep[:3], (1.0, 0.82, 0.62)))
+        luz.data.color = tuple(0.92 * c + 0.08 * w for c, w in zip(dep[:3], (1.0, 0.82, 0.62)))
         bk.mover(luz, sub)
     # Brillo de color del departamento desde el fondo (las plantas de la imagen tiñen su interior)
     bpy.ops.object.light_add(type="AREA", location=(0, hy - 0.4, zc + 1.6), rotation=(math.radians(90), 0, 0))
     tinte = bpy.context.active_object
     tinte.data.size, tinte.data.size_y = 2 * hx - 2, 2.5
-    tinte.data.energy = 4500
+    tinte.data.energy = 1600
     tinte.data.color = bk.rgb(AMBIENTE[clave])[:3]
     bk.mover(tinte, sub)
 
     # Pared del fondo: pantalla grande del departamento y franja de neón
     tipo = {"qa": "tabla", "arte": "arte", "programacion": "codigo", "liveops": "grafica", "produccion": "grafica"}[clave]
     muro = pantalla_img(f"muro_{clave}", color, tipo, 100 + i, 512, 256)
-    bk.caja(f"pantalla_muro_{clave}", (6.5, 0.04, 2.0), (-2.5, hy - 0.06, zc + 1.9),
+    bk.caja(f"pantalla_muro_{clave}", (5.0, 0.04, 1.8), (hx * 0.1, hy - 0.06, zc + 1.9),
             bk.imagen_material(f"muro_{clave}", muro, 2.5), sub)
     bk.caja(f"franja_{clave}", (2 * hx - 0.3, 0.03, 0.05), (0, hy - 0.05, zc + altura - 0.25), neon, sub)
     panel = bk.emisivo(f"panel_{clave}", color, 6)
@@ -254,25 +302,32 @@ def planta(i: int, clave: str, color: int, m: Mats, lib: bk.Biblioteca, col):
         bk.caja(f"nicho_{clave}_{k}", (1.0, 0.05, 2.4), (x, hy - 0.08, zc + 1.4), panel, sub)
     puerta = bk.principled(f"puerta_{clave}", 0x2A2016, rough=0.4)
     bk.caja(f"puerta_{clave}", (1.1, 0.06, 2.4), (hx - 3.4, hy - 0.08, zc + 1.2), puerta, sub)
-    lib.poner("Shelf_01", (5.5, hy - 0.45, zc), sub, rot_z=math.pi, alto=2.0)
+    lib.poner("Shelf_01", (hx - 2.2, hy - 0.45, zc), sub, rot_z=math.pi, alto=2.0)
 
     # Mesas: islas de dos puestos enfrentados; cada puesto con silla y dos monitores
     pantallas = [pantalla_img(f"p_{clave}_{k}", color, t, i * 10 + k)
                  for k, t in enumerate((tipo, "codigo", "grafica", "tabla"))]
     mats_pantalla = [bk.imagen_material(f"pantalla_{clave}_{k}", img, 3.2, desplazar_por_segundo=0.1 if k == 1 else 0,
                                         periodo=PERIODO) for k, img in enumerate(pantallas)]
-    puestos = []
-    for xi in (-8.0, -6.4, -2.6, -1.0, 2.8, 4.4, 8.0):
-        for (yi, mira) in ((-4.6, 0), (-3.55, math.pi), (-0.6, 0), (0.45, math.pi), (3.4, 0)):
-            if clave in ("produccion", "liveops") and xi > 2 and yi > -1:
-                continue  # sala de reuniones en esa esquina
-            puestos.append((xi, yi, mira))
+    # Islas de dos puestos de ancho, enfrentados, con pasillos entre islas; la rejilla depende del tamaño de la planta
+    reunion = clave in ("produccion", "liveops")
+    columnas, x = [], -hx + CERRADO * 2 * hx + 1.3
+    while x + 1.6 < hx - 1.0:
+        columnas += [x, x + 1.6]
+        x += 5.0
+    filas, y = [], -hy + 1.4
+    while y + 1.05 < hy - 1.6:
+        filas += [(y, 0), (y + 1.05, math.pi)]
+        y += 3.8
+    puestos = [(xi, yi, mira) for xi in columnas for (yi, mira) in filas
+               if not (reunion and xi > hx * 0.25 and yi > -0.6)]  # sala de reuniones en esa esquina
     monitores = []
     for n, (x, y, mira) in enumerate(puestos):
         lib.poner("metal_office_desk", (x, y, zc), sub, rot_z=mira, largo=1.55)
         delante = -1 if mira == 0 else 1  # el lado de la persona
-        lib.poner("modern_arm_chair_01", (x + rng.uniform(-0.1, 0.1), y + delante * 0.75, zc), sub,
-                  rot_z=mira + math.pi + rng.uniform(-0.3, 0.3), alto=0.95)
+        giro = rng.uniform(-0.12, 0.12)
+        lib.poner("modern_arm_chair_01", (x, y + delante * 0.75, zc), sub, rot_z=mira + math.pi + giro, alto=0.95)
+        ASIENTOS.append((clave, Vector((x + cx, y + delante * 0.72 + cy, zc)), mira + math.pi + giro))
         for k, dx in enumerate((-0.33, 0.33)):
             p = Vector((x + dx, y - delante * 0.25, zc + 0.76))
             monitores.append(bk.cilindro("pie", 0.03, 0.18, p + Vector((0, 0, 0.09)), m.metal_claro, sub, lados=8))
@@ -289,23 +344,28 @@ def planta(i: int, clave: str, color: int, m: Mats, lib: bk.Biblioteca, col):
             lib.poner("office_notepads", (x - 0.6, y + delante * 0.05, zc + 0.76), sub, rot_z=rng.uniform(0, 6), largo=0.3)
         if rng.random() < 0.25:
             lib.poner("classic_laptop", (x, y + delante * 0.1, zc + 0.76), sub, rot_z=mira + math.pi, largo=0.36)
-    if clave in ("produccion", "liveops"):
-        lib.poner("round_wooden_table_01" if False else "metal_office_desk", (5.0, 2.1, zc), sub, largo=2.4)
+    xc = -hx + CERRADO * 2 * hx
+    PASILLOS.append((clave, Vector((xc + 0.8 + cx, -hy + 3.85 + cy, zc)), Vector((hx - 1.2 + cx, -hy + 3.85 + cy, zc))))
+    if reunion:
+        mx, my = hx * 0.62, hy * 0.35
+        DE_PIE.append((clave, Vector((mx - 2.3 + cx, my - 1.1 + cy, zc)), -0.9))
+        DE_PIE.append((clave, Vector((mx + 2.4 + cx, my - 0.9 + cy, zc)), 0.8))
+        lib.poner("metal_office_desk", (mx, my, zc), sub, largo=2.4)
         for a in range(6):
             ang = a / 6 * 2 * math.pi
-            lib.poner("modern_arm_chair_01", (5.0 + 1.6 * math.cos(ang), 2.1 + 1.0 * math.sin(ang), zc), sub,
+            lib.poner("modern_arm_chair_01", (mx + 1.6 * math.cos(ang), my + 1.0 * math.sin(ang), zc), sub,
                       rot_z=ang + math.pi / 2 + math.pi, alto=0.95)
     # Plantas: en las esquinas de dentro y en el balcón
     for (x, y) in ((-hx + 0.6, -hy + 0.6), (hx - 0.6, hy - 0.7), (-hx + 0.6, hy - 0.7)):
         lib.poner(rng.choice(["potted_plant_01", "potted_plant_02"]), (x, y, zc), sub, rot_z=rng.uniform(0, 6), alto=1.5)
-    for (x, y) in ((-ANCHO / 2 + 0.7, -FONDO / 2 + 0.7), (ANCHO / 2 - 0.7, -FONDO / 2 + 0.7), (3.0, -FONDO / 2 + 0.6)):
+    for (x, y) in ((-ANCHO / 2 + 0.7, -FONDO / 2 + 0.6), (ANCHO / 2 - 0.7, -FONDO / 2 + 0.6), (1.5, -FONDO / 2 + 0.5)):
         lib.poner(rng.choice(["potted_plant_01", "potted_plant_02", "potted_plant_04"]), (x, y, zc), sub,
                   rot_z=rng.uniform(0, 6), alto=rng.uniform(1.1, 1.8))
 
     for x in np.arange(-ANCHO / 2 + 2.5, ANCHO / 2 - 1.5, 3.3):
         if rng.random() < 0.75:
-            lib.poner("planter_box_01", (x, -FONDO / 2 + 0.55, zc), sub, largo=1.4)
-            lib.poner("fern_02", (x + rng.uniform(-0.2, 0.2), -FONDO / 2 + 0.55, zc + 0.35), sub,
+            lib.poner("planter_box_01", (x, -FONDO / 2 + 0.5, zc), sub, largo=1.2)
+            lib.poner("fern_02", (x + rng.uniform(-0.2, 0.2), -FONDO / 2 + 0.5, zc + 0.35), sub,
                       rot_z=rng.uniform(0, 6), alto=rng.uniform(0.6, 0.9))
     for y in np.arange(-FONDO / 2 + 2.5, FONDO / 2 - 1.5, 3.5):
         lib.poner("fern_02", (-ANCHO / 2 + 0.55, y, zc), sub, rot_z=rng.uniform(0, 6), alto=rng.uniform(0.7, 1.0))
@@ -313,11 +373,14 @@ def planta(i: int, clave: str, color: int, m: Mats, lib: bk.Biblioteca, col):
     bk.unir(piezas_cristal, f"cristales_{clave}")
     bk.unir(piezas_luz, f"luces_{clave}")
     bk.unir(monitores, f"monitores_{clave}")
+    trasladar(sub, cx, cy)
     return sub
 
 
 def azotea(m: Mats, lib: bk.Biblioteca, col):
     sub = bk.coleccion("azotea", col)
+    cx, cy, ANCHO, FONDO = huella(len(PLANTAS) - 1)
+    ex, ey = ANCHO / 24, FONDO / 16  # la azotea se diseñó para 24 × 16: sus piezas se reparten en proporción
     z = TECHO
     bk.losa_redondeada("cubierta", ANCHO, FONDO, LOSA, RADIO, (0, 0, z + LOSA / 2), m.losa, sub)
     aro("peto", ANCHO + 0.1, FONDO + 0.1, RADIO + 0.05, z + LOSA + 0.25, 0.12, m.frente, sub, alto=0.5)
@@ -329,19 +392,28 @@ def azotea(m: Mats, lib: bk.Biblioteca, col):
         bk.caja("baranda_azotea", (lx or 0.03, ly or 0.03, 1.0), (pos[0] * 0.985, pos[1] * 0.98, zt + 0.5),
                 m.cristal_baranda, sub)
 
+    piezas_fijas = set(sub.objects)
     # Cartel «GMS · Estudio Cronos» sobre un bastidor
-    cx, cy, cz = 0.0, -1.2, zt + 3.6
-    bk.caja("cartel_caja", (11.0, 0.7, 4.2), (cx, cy, cz), bk.principled("cartel", 0x0B1638, rough=0.15, metal=0.3,
+    cx, cy, cz = -1.0, -1.2, zt + 3.0
+    bk.caja("cartel_caja", (7.6, 0.6, 3.4), (cx, cy, cz), bk.principled("cartel", 0x0B1638, rough=0.15, metal=0.3,
             emision=0x1A2C6B, fuerza=0.8), sub,
             bisel=0.08)
-    for dx in (-3.2, 3.2):
-        bk.caja("cartel_pata", (0.25, 0.25, 1.7), (cx + dx, cy, zt + 0.85), m.perfil, sub)
+    for dx in (-2.2, 2.2):
+        bk.caja("cartel_pata", (0.25, 0.25, 1.4), (cx + dx, cy, zt + 0.7), m.perfil, sub)
     marco = bk.emisivo("cartel_marco", 0x8B7BFF, 24)
-    for (w, h, dz, dx) in ((11.0, 0.08, 2.1, 0), (11.0, 0.08, -2.1, 0), (0.08, 4.2, 0, -5.5), (0.08, 4.2, 0, 5.5)):
-        bk.caja("cartel_neon", (w, 0.08, h), (cx + dx, cy - 0.37, cz + dz), marco, sub)
-    for texto, tam, dz, tono, fuerza in (("GMS", 2.5, 0.25, 0x4FB4FF, 16), ("Estudio Cronos", 0.8, -1.3, 0xE8F0FF, 8)):
+    for (w, h, dz, dx) in ((7.6, 0.08, 1.7, 0), (7.6, 0.08, -1.7, 0), (0.08, 3.4, 0, -3.8), (0.08, 3.4, 0, 3.8)):
+        bk.caja("cartel_neon", (w, 0.08, h), (cx + dx, cy - 0.32, cz + dz), marco, sub)
+    # Solo «GMS»: el nombre del estudio lo escribe la web encima, en neón y con la perspectiva del cartel (el vídeo es
+    # el mismo para todos los estudios). Debajo, el hueco del nombre: una franja oscura y su ancla.
+    bk.caja("cartel_hueco", (6.6, 0.04, 1.0), (cx, cy - 0.31, cz - 1.0),
+            bk.principled("cartel_hueco", 0x060B1E, rough=0.2, metal=0.2), sub)
+    hueco = bpy.data.objects.new("cartel_hueco_nombre", None)
+    hueco.location = (cx, cy - 0.34, cz - 1.0)
+    hueco["ancho"], hueco["alto"] = 6.4, 0.9
+    sub.objects.link(hueco)
+    for texto, tam, dz, tono, fuerza in (("GMS", 1.9, 0.35, 0x4FB4FF, 16),):
         letra = bk.emisivo(f"cartel_{texto}", tono, fuerza)
-        bpy.ops.object.text_add(location=(cx, cy - 0.37, cz + dz), rotation=(math.radians(90), 0, 0))
+        bpy.ops.object.text_add(location=(cx, cy - 0.32, cz + dz), rotation=(math.radians(90), 0, 0))
         t = bpy.context.active_object
         t.data.body = texto
         t.data.align_x, t.data.align_y = "CENTER", "CENTER"
@@ -352,7 +424,7 @@ def azotea(m: Mats, lib: bk.Biblioteca, col):
         bk.mover(t, sub)
 
     # Antena de celosía con balizas (al fondo, a la izquierda)
-    ax, ay = -7.2, 4.2
+    ax, ay = -3.2, 4.4  # detrás del cartel, como en la imagen
     piezas = []
     alto, n = 11.0, 9
     for k in range(4):
@@ -372,6 +444,14 @@ def azotea(m: Mats, lib: bk.Biblioteca, col):
         b = bk.cilindro("baliza", 0.12, 0.2, (ax, ay, zt + h), bk.emisivo(f"baliza_{k}", 0xFF3030, 40), sub)
         nodo = b.data.materials[0].node_tree.nodes["Emission"]
         bk.parpadeo(nodo.inputs["Strength"], 1.5, 60, PERIODO // 2, fase=k * 8, encendido=10)
+    # Segundo mástil, más fino, con su baliza
+    mx, my = 1.4, 5.2
+    bk.barra("mastil_2", (mx, my, zt), (mx, my, zt + 9.5), 0.07, m.metal_claro, sub)
+    for h in (3.0, 6.0):
+        bk.barra("brazo_mastil", (mx - 0.5, my, zt + h), (mx + 0.5, my, zt + h), 0.03, m.metal_claro, sub)
+    b2 = bk.cilindro("baliza", 0.1, 0.18, (mx, my, zt + 9.6), bk.emisivo("baliza_3", 0xFF3030, 40), sub)
+    bk.parpadeo(b2.data.materials[0].node_tree.nodes["Emission"].inputs["Strength"], 1.5, 60, PERIODO // 2, fase=40,
+                encendido=10)
     # Parabólica (al fondo, a la derecha), mirando al cielo
     bpy.ops.mesh.primitive_uv_sphere_add(radius=1.6, location=(6.8, 3.6, zt + 3.0), segments=48, ring_count=24)
     plato = bpy.context.active_object
@@ -406,6 +486,11 @@ def azotea(m: Mats, lib: bk.Biblioteca, col):
     for (x, y) in ((-9.0, 1.0), (9.2, 0.0), (-4.5, -3.5), (4.5, -3.2)):
         lib.poner(rng.choice(["potted_plant_01", "potted_plant_02", "potted_plant_04"]), (x, y, zt), sub,
                   rot_z=rng.uniform(0, 6), alto=rng.uniform(1.0, 1.6))
+    for o in sub.objects:
+        if o.parent is None and o not in piezas_fijas and not o.name.startswith(("cartel", "GMS", "Estudio", "Text")):
+            o.location.x *= ex
+            o.location.y *= ey
+    trasladar(sub, huella(len(PLANTAS) - 1)[0], huella(len(PLANTAS) - 1)[1])
     return sub
 
 
@@ -431,7 +516,9 @@ def hueco_ascensor(m: Mats, col):
     bk.caja("cristal_hueco_lado", (0.02, 2 * w * 0.85, alto), (x - w, y, alto / 2), m.cristal_baranda, sub)
     # Pasarela de cada planta al ascensor
     for k in range(len(PLANTAS)):
-        bk.caja("pasarela", (0.9, 1.8, 0.12), (x + w + 0.2, y, base(k) + LOSA - 0.06), m.losa, sub)
+        cx, _, ancho, _ = huella(k)
+        largo = (cx - ancho / 2) - (x + w) + 0.3
+        bk.caja("pasarela", (largo, 1.8, 0.12), (x + w + largo / 2 - 0.1, y, base(k) + LOSA - 0.06), m.losa, sub)
     bk.unir(perfiles, "hueco_perfiles")
     return sub
 
@@ -473,6 +560,8 @@ def cabina(m: Mats, col):
 
 def entorno(lib: bk.Biblioteca, col):
     sub = bk.coleccion("entorno", col)
+    cx, cy, ANCHO, FONDO = huella(0)
+    pa, pf = ANCHO + 7.5, FONDO + 7.0
     # Plaza elevada con borde de neón
     tierra = bpy.data.materials.new("plaza")
     n, l = tierra.node_tree.nodes, tierra.node_tree.links
@@ -488,8 +577,8 @@ def entorno(lib: bk.Biblioteca, col):
     l.new(ladr.outputs["Color"], p.inputs["Base Color"])
     p.inputs["Roughness"].default_value = 0.22
     p.inputs["Coat Weight"].default_value = 0.3
-    bk.losa_redondeada("plaza", 31, 23, PLAZA, 3.0, (0, 0, PLAZA / 2), tierra, sub)
-    aro("neon_plaza", 31.1, 23.1, 3.05, PLAZA - 0.05, 0.06, bk.emisivo("neon_plaza", 0x8B7BFF, 22), sub)
+    bk.losa_redondeada("plaza", pa, pf, PLAZA, 3.0, (0, 0, PLAZA / 2), tierra, sub)
+    aro("neon_plaza", pa + 0.1, pf + 0.1, 3.05, PLAZA - 0.05, 0.06, bk.emisivo("neon_plaza", 0x8B7BFF, 22), sub)
     # Suelo de la calle: asfalto mojado (refleja los neones)
     asf = bpy.data.materials.new("asfalto")
     n, l = asf.node_tree.nodes, asf.node_tree.links
@@ -504,22 +593,25 @@ def entorno(lib: bk.Biblioteca, col):
     l.new(rampa.outputs["Result"], p.inputs["Roughness"])
     bk.caja("calle", (700, 700, 0.1), (0, 0, -0.05), asf, sub)
     # Árboles, arbustos, farolas y bancos de la plaza
-    for (x, y) in ((-14.0, -9.6), (14.0, -9.8), (-14.2, 9.0), (14.0, 9.2), (-14.4, -1.0), (14.3, 1.5)):
+    ex, ey = pa / 31, pf / 23
+    for (x, y) in ((-14.0 * ex, -9.6 * ey), (14.0 * ex, -9.8 * ey), (-14.2 * ex, 9.0 * ey), (14.0 * ex, 9.2 * ey),
+                   (-14.4 * ex, -1.0), (14.3 * ex, 1.5)):
         lib.poner("tree_small_02", (x, y, PLAZA), sub, rot_z=rng.uniform(0, 6),
                   alto=rng.uniform(6.0, 8.0))
-    for x in np.arange(-11, 11.5, 1.6):
-        if abs(x - ASCENSOR.x) < 2.2:
+    for x in np.arange(-ANCHO / 2 + 1, ANCHO / 2 - 0.5, 1.6):
+        if abs(x + cx - ASCENSOR.x) < 2.2:
             continue
         lib.poner("fern_02", (x + rng.uniform(-0.3, 0.3), -FONDO / 2 - 0.8, PLAZA), sub, rot_z=rng.uniform(0, 6),
                   alto=rng.uniform(0.7, 1.1))
-    for (x, y) in ((-11.5, -10.8), (-15.0, 5.0)):
+    for (x, y) in ((-pa / 2 + 3.5, -pf / 2 + 0.7), (-pa / 2 + 0.6, 5.0)):
         lib.poner("street_lamp_01", (x, y, PLAZA), sub, rot_z=0, alto=4.6)
         bpy.ops.object.light_add(type="POINT", location=(x, y, PLAZA + 4.3))
         bpy.context.active_object.data.energy = 60
         bpy.context.active_object.data.color = (0.75, 0.82, 1.0)
         bk.mover(bpy.context.active_object, sub)
-    for (x, y, r) in ((-5, -10.6, 0), (5, -10.6, 0)):
+    for (x, y, r) in ((-5, -pf / 2 + 0.9, 0), (5, -pf / 2 + 0.9, 0)):
         lib.poner("modular_street_seating", (x, y, PLAZA), sub, rot_z=r, largo=3.0)
+    trasladar(sub, cx, cy)
     return sub
 
 
@@ -559,7 +651,7 @@ def ciudad(col):
     l.new(ladr.outputs["Color"], ventanas.inputs[0])
     l.new(tono.outputs["Color"], ventanas.inputs[1])
     em = n.new("ShaderNodeEmission")
-    em.inputs["Strength"].default_value = 0.3
+    em.inputs["Strength"].default_value = 0.18
     l.new(ventanas.outputs["Vector"], em.inputs["Color"])
     cuerpo = n.new("ShaderNodeBsdfPrincipled")
     cuerpo.inputs["Base Color"].default_value = bk.rgb(0x0E1424)
@@ -586,7 +678,7 @@ def ciudad(col):
     puestos = 0
     while puestos < 220:
         ang = r.uniform(0, 2 * math.pi)
-        dist_c = r.uniform(85, 300)
+        dist_c = r.uniform(55, 300)
         x, y = math.cos(ang) * dist_c, math.sin(ang) * dist_c
         if Vector((x, y)).normalized().dot(hacia_camara) > -0.15:
             continue  # solo detrás y a los lados del edificio: nada entre la cámara y el estudio
@@ -594,6 +686,24 @@ def ciudad(col):
         w, d, h = r.uniform(12, 28), r.uniform(12, 28), r.uniform(10, 18 + dist_c * 0.22)
         bk.caja("bloque", (w, d, h), (x, y, h / 2), mat, sub, rot_z=r.choice((0, 0.3, -0.2, math.pi / 4)))
     bk.unir([o for o in sub.objects], "ciudad")
+    # Luces sueltas de la ciudad (farolas, ventanas, coches): el desenfoque las convierte en el bokeh de la imagen
+    luces = []
+    tonos = [bk.emisivo(f"luz_ciudad_{k}", c, 30) for k, c in enumerate((0xFFC27A, 0x6FA8FF, 0xB07BFF, 0xFF7AB0))]
+    puestas = 0
+    # Desde 18° de altura, detrás del edificio se ve el suelo de 40 a 250 m: ahí van las luces
+    while puestas < 700:
+        x, y = r.uniform(-160, 170), r.uniform(28, 260)
+        if abs(x) < 30 and y < 45:
+            continue
+        puestas += 1
+        bpy.ops.mesh.primitive_ico_sphere_add(radius=r.uniform(0.2, 0.55), subdivisions=1,
+                                              location=(x, y, r.choice((0.6, 0.6, 4.0)) + r.uniform(0, 18) * r.random()))
+        o = bpy.context.active_object
+        o.data.materials.append(r.choice(tonos))
+        o.visible_shadow = False
+        bk.mover(o, sub)
+        luces.append(o)
+    bk.unir(luces, "luces_ciudad")
     return sub
 
 
@@ -661,12 +771,14 @@ def render(muestras: int, ancho: int, alto: int):
     s.cycles.max_bounces = 6
     s.cycles.transparent_max_bounces = 16
     s.cycles.sample_clamp_indirect = 8
+    s.cycles.texture_limit_render = "1024"  # las personas y los muebles miden decenas de píxeles: 4K no aporta
     s.render.resolution_x, s.render.resolution_y = ancho, alto
     s.render.fps = FPS
     s.frame_start, s.frame_end = 1, PERIODO
-    s.view_settings.view_transform = "AgX"
-    s.view_settings.look = "AgX - Medium High Contrast"
-    s.view_settings.exposure = 0.9
+    # Khronos PBR Neutral conserva la saturación de los neones y las luces de color (AgX las lleva al pastel)
+    s.view_settings.view_transform = "Khronos PBR Neutral"
+    s.view_settings.look = "None"
+    s.view_settings.exposure = 0.3
     # Bloom en el compositor: el halo de los neones de la imagen
     ng = bpy.data.node_groups.new("posproceso", "CompositorNodeTree")
     ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
@@ -683,10 +795,93 @@ def render(muestras: int, ancho: int, alto: int):
     s.compositing_node_group = ng
 
 
-def construir():
+def oscurecer(lib: bk.Biblioteca, nombre: str, factor: float) -> None:
+    """Los tableros blancos de Poly Haven brillan demasiado bajo la luz de color: se oscurecen (como en la imagen)."""
+    col, _, _ = lib.modelo(nombre)
+    for o in col.all_objects:
+        for ms in getattr(o, "material_slots", []):
+            mat = ms.material
+            if mat and mat.node_tree and not mat.get("oscurecido"):
+                for n in mat.node_tree.nodes:
+                    if n.type == "BSDF_PRINCIPLED" and not n.inputs["Base Color"].is_linked:
+                        n.inputs["Base Color"].default_value = tuple(c * factor for c in n.inputs["Base Color"].default_value[:3]) + (1,)
+                    if n.type == "BSDF_PRINCIPLED" and n.inputs["Base Color"].is_linked:
+                        mezcla = mat.node_tree.nodes.new("ShaderNodeVectorMath")
+                        mezcla.operation = "SCALE"
+                        mezcla.inputs["Scale"].default_value = factor
+                        origen = n.inputs["Base Color"].links[0].from_socket
+                        mat.node_tree.links.new(origen, mezcla.inputs[0])
+                        mat.node_tree.links.new(mezcla.outputs["Vector"], n.inputs["Base Color"])
+                mat["oscurecido"] = True
+
+
+def ambiente_exterior(col):
+    """La ilustración baña el edificio de violeta desde la izquierda y de azul desde la derecha."""
+    for nombre, pos, color, energia in (("violeta", (-30, -25, 30), 0x7A4BFF, 60000), ("azul", (35, -20, 22), 0x2F6BFF, 35000)):
+        bpy.ops.object.light_add(type="AREA", location=pos)
+        luz = bpy.context.active_object
+        luz.name = f"ambiente_{nombre}"
+        luz.data.size = 20
+        luz.data.energy = energia
+        luz.data.color = bk.rgb(color)[:3]
+        bk.apuntar(luz, (0, 0, 10))
+        bk.mover(luz, col)
+
+
+def gente(col) -> None:
+    """Personas de Mixamo: la mayoría escribiendo en su puesto (como en la imagen), algunas charlando o riéndose, dos
+    de pie junto a la sala de reuniones y alguien cruzando el pasillo. Todo cíclico en el periodo del vídeo."""
+    if not personas.Elenco.disponible():
+        print("AVISO: sin personas (faltan los FBX de Mixamo en render/.mixamo/)")
+        return
+    elenco = personas.Elenco(col, PERIODO, FPS, semilla=9, excluir=("claire",))  # Claire es de dibujos animados
+    elenco.cargar()
+    r = random.Random(13)
+    sentados = ["Typing"] * 6 + ["Sitting Talking", "Sitting Laughing", "Sitting Idle", "Talking"]
+    for clave, pies, giro in ASIENTOS:
+        if r.random() < 0.4:
+            elenco.poner(r.choice(sentados), pies, giro)
+    for clave, pies, giro in DE_PIE:
+        elenco.poner(r.choice(["Talking On A Cell Phone", "Idle"]), pies, giro)
+    for k, (clave, desde, hasta) in enumerate(PASILLOS):
+        if clave not in ("programacion", "arte", "qa"):
+            continue
+        caminar(elenco.poner("Walking", desde, -math.pi / 2), desde, hasta, desfase=k * PERIODO // 3)
+
+
+def caminar(raiz, desde: Vector, hasta: Vector, desfase: int = 0) -> None:
+    """Ida y vuelta por el pasillo en un periodo: anda (en el sitio, la escena lo mueve) y se da la vuelta en cada
+    extremo. Mixamo mira a -Y con giro 0: hacia +X es -π/2."""
+    giro = 12  # fotogramas para darse la vuelta
+    tramo = PERIODO // 2 - giro
+    claves = [(0, desde, -math.pi / 2), (tramo, hasta, -math.pi / 2), (tramo + giro, hasta, math.pi / 2),
+              (2 * tramo + giro, desde, math.pi / 2), (PERIODO, desde, 3 * math.pi / 2)]
+    for f, p, rz in claves:  # el desfase se aplica luego, moviendo las curvas enteras
+        raiz.location = p
+        raiz.rotation_euler = (0, 0, rz)
+        raiz.keyframe_insert("location", frame=1 + f)
+        raiz.keyframe_insert("rotation_euler", index=2, frame=1 + f)
+    for c in bk._curvas(raiz.animation_data):
+        for k in c.keyframe_points:
+            k.interpolation = "LINEAR"
+            k.co.x += desfase
+        if c.data_path == "rotation_euler":
+            # Cada ciclo da una vuelta completa (de -π/2 a 3π/2): se repite sumando esa vuelta
+            m = c.modifiers.new("CYCLES")
+            m.mode_before = m.mode_after = "REPEAT_OFFSET"
+        else:
+            c.modifiers.new("CYCLES")
+
+
+def construir(rapido: bool = False):
+    """`rapido`: solo la estructura, sin modelos de Poly Haven (para encuadrar en segundos)."""
     bk.limpiar()
     lib = bk.Biblioteca()
+    if rapido:
+        lib.poner = lambda *a, **k: None
     m = Mats()
+    if not rapido:
+        oscurecer(lib, "metal_office_desk", 0.25)
     edificio = bk.coleccion("edificio")
     for i, (clave, _, color) in enumerate(PLANTAS):
         planta(i, clave, color, m, lib, edificio)
@@ -695,6 +890,9 @@ def construir():
     cabina(m, bk.coleccion("ascensor"))
     entorno(lib, bk.coleccion("exterior"))
     ciudad(bpy.data.collections["exterior"])
+    ambiente_exterior(bpy.data.collections["exterior"])
+    if not rapido:
+        gente(bk.coleccion("gente", edificio))
     mundo()
     camara()
 
@@ -705,14 +903,18 @@ def argumentos() -> dict:
     i = 0
     while i < len(args):
         clave = args[i].lstrip("-")
-        out[clave] = args[i + 1]
-        i += 2
+        if i + 1 < len(args) and not args[i + 1].startswith("--"):
+            out[clave] = args[i + 1]
+            i += 2
+        else:
+            out[clave] = "1"
+            i += 1
     return out
 
 
 if __name__ == "__main__":
     a = argumentos()
-    construir()
+    construir(rapido="rapido" in a)
     render(int(a["muestras"]), int(a["ancho"]), int(a["alto"]))
     if "guardar" in a:
         Path(a["guardar"]).parent.mkdir(parents=True, exist_ok=True)

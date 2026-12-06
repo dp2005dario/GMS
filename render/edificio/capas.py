@@ -1,7 +1,10 @@
-"""Capas del edificio para la web (ADR 0017): póster, máscara por planta, anclas y fotogramas del ascensor.
+"""Capas del edificio para la web (ADR 0017): póster, máscara por planta, anclas, ascensor, vídeo y primeros planos.
 
     blender -b --factory-startup -P render/edificio/capas.py -- --salida render/salida/edificio [--muestras 128]
-        [--que poster,mascara,anclas,ascensor]
+        [--que poster,mascara,anclas,ascensor] [--desde 1 --hasta 192]
+    # vídeo (fotogramas PNG; se puede cortar y seguir: salta los que ya existen) y primeros planos de cada planta
+    blender -b --factory-startup -P render/edificio/capas.py -- --que video
+    blender -b --factory-startup -P render/edificio/capas.py -- --que planos [--plantas 0,1,2,3,4]
 
 Todo sale con la misma cámara que el vídeo, así que casa al píxel:
 - `poster.png`: el fotograma 1 sin la cabina (la cabina es su propia capa y se mueve).
@@ -9,6 +12,9 @@ Todo sale con la misma cámara que el vídeo, así que casa al píxel:
 - `anclas.json`: contorno, centro y cartel de cada planta; paradas de la cabina (posición, tamaño y esquinas de la
   pantallita) en coordenadas 0–1 de la imagen (x a la derecha, y hacia abajo).
 - `ascensor/parada-<i>-<f>.png`: la cabina con alfa en la parada i, puertas abiertas f/N; recortada a su caja.
+- `video/<f>.png`: el bucle sin la cabina (la web lo codifica a AV1 y H.264 con `render/comun/codificar.sh`).
+- `planos/<i>/<f>.png`: primer plano de la planta i. Misma posición y giro de cámara con más focal y desplazamiento
+  de lente: es exactamente el rectángulo `closeup.rect` del plano general, a más resolución.
 """
 
 import json
@@ -18,6 +24,7 @@ import sys
 from pathlib import Path
 
 import bpy
+import numpy as np
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
@@ -27,9 +34,13 @@ FOTOGRAMAS_PUERTA = 9  # 0 = cerradas … 8 = abiertas
 
 def args() -> dict:
     a = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    out = {"salida": "render/salida/edificio", "muestras": "128", "ancho": "1600", "alto": "1260",
-           "que": "poster,mascara,anclas,ascensor"}
-    out.update({a[i].lstrip("-"): a[i + 1] for i in range(0, len(a), 2)})
+    out = {"salida": "render/salida/edificio", "muestras": "128", "ancho": "1200", "alto": "1200",
+           "que": "poster,mascara,anclas,ascensor", "desde": "1", "hasta": "0", "plantas": "0,1,2,3,4"}
+    i = 0
+    while i < len(a):  # «--clave valor», o «--clave» suelta (vale «1»)
+        tiene_valor = i + 1 < len(a) and not a[i + 1].startswith("--")
+        out[a[i].lstrip("-")] = a[i + 1] if tiene_valor else "1"
+        i += 2 if tiene_valor else 1
     return out
 
 
@@ -93,6 +104,13 @@ def buscar(lc, nombre):
     return None
 
 
+def recortar(lc) -> None:
+    """Holdout de una colección y de todas sus hijas: en Blender 5.3 la marca no se hereda (lección del 6.4b)."""
+    lc.holdout = True
+    for h in lc.children:
+        recortar(h)
+
+
 def guardar_render(ruta: Path) -> None:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     s = bpy.context.scene
@@ -111,7 +129,7 @@ def mascara(salida: Path) -> None:
     s = bpy.context.scene
     vl = capa("mascara")
     for nombre in ("exterior", "ascensor", "ascensor_hueco"):
-        buscar(vl.layer_collection, nombre).holdout = True
+        recortar(buscar(vl.layer_collection, nombre))
     m = bpy.data.materials.new("indice_planta")
     n, l = m.node_tree.nodes, m.node_tree.links
     n.remove(n["Principled BSDF"])
@@ -151,31 +169,62 @@ def mascara(salida: Path) -> None:
     s.render.dither_intensity, s.render.film_transparent = 0, True
     s.camera.data.dof.use_dof = False
     s.compositing_node_group = None
-    s.render.image_settings.color_mode = "BW"
-    guardar_render(salida / "mascara.png")
-    s.render.image_settings.color_mode = "RGBA"
+    temporal = salida / "mascara-rgba.png"
+    guardar_render(temporal)
+    # Valores exactos (0, 40, 80…): lo recortado (alfa 0) es 0 aunque el filtro deje color; y en gris de 8 bits
+    img = bpy.data.images.load(str(temporal))
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)
+    valor = np.where(px[..., 3] > 0.5, np.round(px[..., 0] * 255 / 40) * 40 / 255, 0)
+    out = bpy.data.images.new("mascara", w, h)
+    gris = np.ones((h, w, 4), dtype=np.float32)
+    gris[..., 0] = gris[..., 1] = gris[..., 2] = valor
+    out.pixels.foreach_set(gris.ravel())
+    out.filepath_raw = str((salida / "mascara.png").resolve())
+    out.file_format = "PNG"
+    out.save()
+    bpy.data.images.remove(img)
+    temporal.unlink()
     (s.view_settings.view_transform, s.view_settings.look, s.view_settings.exposure, s.cycles.samples,
      s.cycles.use_denoising, s.cycles.filter_width, s.render.dither_intensity, s.render.film_transparent,
      s.camera.data.dof.use_dof, s.compositing_node_group) = antes
 
 
+def cartel() -> dict:
+    """Esquinas del hueco del nombre en el cartel (arriba-izq., arriba-der., abajo-der., abajo-izq.): la web escribe
+    ahí el nombre del estudio con `matrix3d`."""
+    o = bpy.data.objects["cartel_hueco_nombre"]
+    c, w, h = o.matrix_world.translation, o["ancho"] / 2, o["alto"] / 2
+    return {"name": [proyectar(c + Vector((sx * w, 0, sy * h))) for sx, sy in ((-1, 1), (1, 1), (1, -1), (-1, -1))]}
+
+
 def anclas(salida: Path) -> dict:
     s = bpy.context.scene
+    # Sin un render antes (p. ej. «--que video,planos»), la matriz de la cámara aún no está evaluada y las
+    # proyecciones salen disparatadas: se evalúa la escena a mano
+    bpy.context.view_layer.update()
     plantas = []
-    hx, hy = E["ANCHO"] / 2, E["FONDO"] / 2
     for i, (clave, nombre, color) in enumerate(E["PLANTAS"]):
+        cx, cy, ancho, fondo = E["huella"](i)
+        hx, hy = ancho / 2, fondo / 2
         z0, z1 = E["base"](i), E["base"](i + 1)
-        contorno = envolvente([proyectar(p) for p in esquinas(0, 0, z0, z1, hx, hy)])
-        caja = caja_2d(esquinas(0, 0, z0, z1, hx, hy))
+        contorno = envolvente([proyectar(p) for p in esquinas(cx, cy, z0, z1, hx, hy)])
+        caja = caja_2d(esquinas(cx, cy, z0, z1, hx, hy))
+        # La parte abierta de la fachada (los dos tercios de la derecha): ahí cuelga el cartel, arriba a la izquierda
+        abierta = cx - hx + E["VUELO"] + E["CERRADO"] * (ancho - 2 * E["VUELO"])
         plantas.append({
             "key": clave,
             "label": nombre,
             "color": f"#{color:06x}",
             "outline": contorno,
             "box": caja,
-            # El cartel cuelga del frente, arriba y un poco a la izquierda del centro (como en la imagen)
-            "plaque": proyectar((-1.0, -hy + E["VUELO"] - 0.1, z0 + E["LOSA"] + 2.75)),
-            "center": proyectar((0, 0, (z0 + z1) / 2)),
+            "plaque": proyectar((abierta + 0.35 * (cx + hx - abierta), cy - hy + E["VUELO"] - 0.1, z0 + E["LOSA"] + 2.9)),
+            "center": proyectar((cx, cy, (z0 + z1) / 2)),
+            # Primer plano: la parte abierta de la fachada (el interior con la gente), no la planta entera
+            "closeup": primer_plano(caja_2d([(x, cy - hy, z) for x in (abierta, cx + hx) for z in (z0, z1 + 0.4)])),
+            "spots": sitios(clave),
         })
     cabina = bpy.data.objects["cabina"]
     w, d, h = 1.15, 1.0, 2.6
@@ -193,17 +242,82 @@ def anclas(salida: Path) -> dict:
         "image": {"width": s.render.resolution_x, "height": s.render.resolution_y},
         "floors": plantas,
         "elevator": {"stops": paradas, "door_frames": FOTOGRAMAS_PUERTA},
-        "sign": proyectar((0, -1.2, E["TECHO"] + E["LOSA"] + 3.6)),
+        "video": {"fps": E["FPS"], "frames": E["PERIODO"]},
+        "sign": cartel(),
     }
     (salida / "anclas.json").write_text(json.dumps(datos, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     return datos
+
+
+def sitios(clave: str, cuantos: int = 8) -> list:
+    """Dónde poner las burbujas del equipo real de esa planta: la cabeza de los puestos más cercanos a la fachada
+    abierta, repartidos de izquierda a derecha (las personas del vídeo son figurantes)."""
+    puestos = sorted((p for k, p, _ in E["ASIENTOS"] if k == clave), key=lambda p: p.y)
+    delante = sorted(puestos[: max(cuantos * 2, 1)], key=lambda p: p.x)
+    paso = max(len(delante) / cuantos, 1)
+    elegidos = [delante[int(i * paso)] for i in range(min(cuantos, len(delante)))]
+    return [proyectar((p.x, p.y, p.z + 1.55)) for p in elegidos]
+
+
+ANCHO_PLANO = 1280
+
+
+def primer_plano(caja) -> dict:
+    """Rectángulo del plano general (16:9, con margen) que enseña el primer plano de una planta, y su tamaño."""
+    x0, y0, x1, y1 = caja
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    w = (x1 - x0) * 1.1
+    h = max((y1 - y0) * 1.3, w * 9 / 16)
+    w = h * 16 / 9
+    return {"rect": [round(cx - w / 2, 5), round(cy - h / 2, 5), round(cx + w / 2, 5), round(cy + h / 2, 5)],
+            "size": [ANCHO_PLANO, round(ANCHO_PLANO * 9 / 16)]}
+
+
+def fotogramas(carpeta: Path, desde: int, hasta: int) -> None:
+    """Renderiza los fotogramas que falten (se puede cortar y seguir)."""
+    s = bpy.context.scene
+    for f in range(desde, hasta + 1):
+        ruta = carpeta / f"{f:04d}.png"
+        if ruta.exists():
+            continue
+        s.frame_set(f)
+        guardar_render(ruta)
+
+
+def video(salida: Path, desde: int, hasta: int) -> None:
+    vl = capa("video")
+    buscar(vl.layer_collection, "ascensor_cabina").exclude = True
+    bpy.context.scene.render.use_persistent_data = True  # una sola capa: lo estático se sube a la GPU una vez
+    fotogramas(salida / "video", desde, hasta)
+
+
+def planos(salida: Path, datos: dict, plantas: list[int], desde: int, hasta: int) -> None:
+    s = bpy.context.scene
+    vl = capa("planos")
+    buscar(vl.layer_collection, "ascensor_cabina").exclude = True
+    s.render.use_persistent_data = True
+    cam = s.camera.data
+    lente, ancho, alto, diafragma = cam.lens, s.render.resolution_x, s.render.resolution_y, cam.dof.aperture_fstop
+    for i in plantas:
+        x0, y0, x1, y1 = datos["floors"][i]["closeup"]["rect"]
+        w, h = datos["floors"][i]["closeup"]["size"]
+        k = 1 / (x1 - x0)  # cuánto se acerca: la anchura del rectángulo pasa a ser la de la imagen
+        cam.lens = lente * k
+        cam.dof.aperture_fstop = diafragma * k  # mismo diámetro de apertura: mismo desenfoque, solo ampliado
+        # Desplazamiento en unidades de la anchura de la imagen nueva (la dimensión mayor)
+        cam.shift_x = ((x0 + x1) / 2 - 0.5) * k
+        cam.shift_y = (0.5 - (y0 + y1) / 2) * k * (alto / ancho)
+        s.render.resolution_x, s.render.resolution_y = w, h
+        fotogramas(salida / "planos" / str(i), desde, hasta)
+    cam.lens, cam.shift_x, cam.shift_y, cam.dof.aperture_fstop = lente, 0, 0, diafragma
+    s.render.resolution_x, s.render.resolution_y = ancho, alto
 
 
 def ascensor(salida: Path, datos: dict) -> None:
     s = bpy.context.scene
     vl = capa("ascensor")
     for nombre in ("edificio", "exterior"):
-        buscar(vl.layer_collection, nombre).holdout = True
+        recortar(buscar(vl.layer_collection, nombre))
     buscar(vl.layer_collection, "ascensor_hueco").exclude = True  # su cristal delante taparía la cabina entera
     s.render.film_transparent = True
     cabina = bpy.data.objects["cabina"]
@@ -242,4 +356,9 @@ if __name__ == "__main__":
     datos = anclas(salida)
     if "ascensor" in que:
         ascensor(salida, datos)
+    hasta = int(a["hasta"]) or E["PERIODO"]
+    if "video" in que:
+        video(salida, int(a["desde"]), hasta)
+    if "planos" in que:
+        planos(salida, datos, [int(p) for p in a["plantas"].split(",")], int(a["desde"]), hasta)
     print("capas listas en", salida)

@@ -670,6 +670,7 @@ Los bloques ya cerrados (6.0–6.5) se revisan con la misma vara en el bloque de
 | **6.1** ✅ · Personas (A1 + A3) | Avatares de la demo, fotos de perfil (claim, copia, subida, iniciales con color de persona) y «Borrar mi cuenta» | Iniciar sesión → tu foto en la barra; subir otra; la demo con sus caras; borrar la cuenta borra la foto |
 | **6.2** 🟡 · Acceso (A2 + tema de Keycloak) | Tema GMS en español y proveedores sociales (Discord con su ADR) | Capturas de cada página, axe, inicio de sesión de punta a punta; tú pruebas cada proveedor con tus apps OAuth |
 | **6.4** ✅ · Pantalla 9 · A (Personas y Accesos) | Motor de escenas 3D y Vista 2D, edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
+| **6.4b** 🟡 · Pantalla 9 · Edificio renderizado (ADR 0017) | Edificio de Blender igual a la imagen, con personas de Mixamo en bucle, máscara, anclas y primeros planos; ascensor de cristal que viaja con aceleración realista; la web pone encima el nombre del estudio, los letreros, el equipo real y los estados | Comparación lado a lado con `09-a` y su checklist; un estudio nuevo («Estudio Noelia») ve su nombre y su equipo. **Espera el «ASENTADO»** |
 | **6.5** ✅ · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro) | Simulacro, crónica verificada, recibos, desviaciones, almacenamiento con cuotas y limpieza, y salud de las conexiones | Captura frente a `09-b`; romper un hash a propósito en la base de pruebas → «manipulada» |
 | **6.6** · Pantalla 7 · A (Museo y revisión) | Museo 3D, tipos de asset, comparación medida, regla, iluminación, cadena de entrega, dependencias y prioridad, origen y recorrido | Captura frente a `07-a`; pedir «+20 %» y subir la v3 → «✓ cambio cumplido» |
 | **6.7** · Pantalla 7 · B (Optimización) | Vista partida, matriz, generar versión optimizada con opciones, mapa de densidad, conjuntos, rayos X y WebXR | Captura frente a `07-b`; generar la variante de Switch y ver el ahorro real |
@@ -823,3 +824,30 @@ pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una
   - Auditoría e Infraestructura;
   - axe sin fallos y movimiento reducido.
 - ADR 0016.
+
+### Bloque 6.4b (6 dic 2026): lo que cambió
+
+- **Edificio de Blender** (`render/edificio/escena.py`), cámara resuelta con esquinas medidas en `09-a` (ADR 0017):
+  - escalonado como en la imagen: cada planta de abajo sobresale un poco;
+  - el tercio izquierdo de cada fachada es macizo, con puertas y ventanas de luz;
+  - neones violeta y azul en los forjados; el color del departamento va en la luz de dentro;
+  - azotea con cartel, dos mástiles con balizas, parabólica, máquinas y plantas;
+  - ciudad de noche con luces que el desenfoque convierte en bokeh.
+- **Personas de Mixamo** (`render/comun/personas.py`, reutilizable para el museo y la portada): unas 40 figurantes,
+  casi todas escribiendo en su puesto, algunas charlando o riéndose, de pie junto a la sala de reuniones y cruzando el
+  pasillo. Claire se queda fuera (es de dibujos animados). Los FBX no salen del PC de Darío.
+- **El render es genérico** (revisión del ADR): el cartel solo dice «GMS». El nombre del estudio, los letreros de las
+  plantas y el equipo real (burbujas con foto y disponibilidad) los pone la web.
+- **Capas** (`render/edificio/capas.py`): vídeo en bucle de 8 s, póster, máscara por planta, anclas, cabina del
+  ascensor por parada con sus puertas, y un primer plano por planta (recorte exacto del general).
+  `render/edificio/publicar.sh` las pasa a la web: AV1 y H.264. Los vídeos van a la Release `escenas-v1`
+  (`sh scripts/escenas.sh`); en git, lo pequeño.
+- **Web** (`components/team/BuildingScene.tsx`, `scene/edificio.ts`, `scene/edificioGl.ts`):
+  - WebGL2 recolorea cada planta con la máscara: su color, gris, gris oscuro o coral del simulacro;
+  - el ascensor viaja con aceleración y frenada limitadas, abre las puertas con un brillo, la cámara se acerca y funde
+    al primer plano, y la planta se ilumina;
+  - la pantallita de la cabina dice planta y nombre;
+  - sin WebGL, el póster con polígonos SVG; con movimiento reducido, imágenes fijas y sin animar.
+- **Se retira** el edificio de Three.js (`scene/building.ts`, `Building3D`).
+- Diferencias que quedan con la imagen: la checklist del bloque las explica una a una.
+

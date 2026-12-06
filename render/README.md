@@ -14,11 +14,23 @@ Blender y se renderizan con Cycles. La web pone encima la parte interactiva.
 ## Comandos
 ```sh
 B=/c/herramientas/blender-5.3.0-windows-x64/blender.exe
-# Vista previa del edificio
-$B -b --factory-startup -P render/edificio/escena.py -- --vista render/salida/prueba.png --muestras 32 --ancho 1016 --alto 800
+# Vista previa del edificio (--rapido: sin muebles, árboles ni gente; para encuadrar en 30 s)
+$B -b --factory-startup -P render/edificio/escena.py -- --vista render/salida/prueba.png --muestras 32 --ancho 1000 --alto 1000 [--rapido] [--fotograma 60]
 # Comparación lado a lado y superpuesta con la imagen asentada (recorte x0,y0,x1,y1 de la imagen)
-$B -b --factory-startup -P render/comun/comparar.py -- docs/pantallas/imagenes/09-equipo-a-accesos.png 360,40,1110,630 render/salida/prueba.png render/salida/comparacion.png
+$B -b --factory-startup -P render/comun/comparar.py -- docs/pantallas/imagenes/09-equipo-a-accesos.png 430,30,1040,640 render/salida/prueba.png render/salida/comparacion.png
+# Todas las capas (unos 50 min en la RTX 5070); se puede cortar y seguir: salta los fotogramas que ya existen
+$B -b --factory-startup -P render/edificio/capas.py -- --salida render/salida/edificio --que poster,mascara,anclas,ascensor,video,planos --muestras 160
+# A la web (ffmpeg en Docker): AV1 + H.264, WebP y el manifiesto de la Release
+bash render/edificio/publicar.sh
+gh release create escenas-v1 apps/web/public/escenas/edificio/*.webm apps/web/public/escenas/edificio/*.mp4   # (o upload --clobber)
 ```
+
+## Personas (Mixamo)
+`render/comun/personas.py` (`Elenco`). Los FBX van en `render/.mixamo/personajes` (With Skin, T-pose) y
+`render/.mixamo/animaciones` (también With Skin: solo se usa la acción). Normaliza el prefijo de los huesos, escala
+cada personaje a una altura real y la cadera de cada animación a su esqueleto, quita la deriva de Walking (no venía «In
+Place»), simplifica cada personaje a 7000 polígonos, reduce sus texturas a 1024 px y cierra cada animación en el bucle
+con un fundido de NLA.
 
 ## Lecciones
 - Los árboles de Poly Haven traen entre 1,6 y 2 millones de triángulos: repetidos no caben en 12 GB. `Biblioteca` los
@@ -30,19 +42,21 @@ $B -b --factory-startup -P render/comun/comparar.py -- docs/pantallas/imagenes/0
   entierra la planta.
 - Rutas en los scripts: Blender no resuelve las relativas igual que la shell; usar siempre `Path(...).resolve()`.
 - Con varias capas de vista, el compositor y el guardado escriben la primera, no la que se acaba de preparar: las
-  pasadas (póster, máscara, ascensor) cambian las marcas de la única capa (`capas.py:capa`).
-- `use_persistent_data` con varias pasadas agotó la memoria de la GPU: en `capas.py` va apagado.
+  pasadas cambian las marcas de la única capa (`capas.py:capa`).
+- **Holdout:** en Blender 5.3 la marca de una colección no se hereda a sus hijas (`capas.py:recortar` marca todas).
+  Por eso la máscara tenía valores en el fondo y la cabina salía opaca.
+- **AgX** lleva los neones y las luces de color al pastel: se usa **Khronos PBR Neutral**.
+- La **cámara** no se ajusta a ojo: mínimos cuadrados con esquinas medidas en la imagen (el método está en el ADR 0017).
+- EEVEE en `-b` (sin ventana) se cae en Windows con `EXCEPTION_ACCESS_VIOLATION`: las pruebas, con Cycles.
+- `texture_limit_render` no evitó que las texturas de Mixamo (4096 px) ocuparan 2,6 GB de la GPU: se reducen al
+  cargarlas. Mira la memoria con `bpy.app.handlers.render_stats` («Mem:»).
+- Con `use_persistent_data` y una sola capa, un fotograma de 1200 × 1200 a 160 muestras tarda unos 7 s (la primera
+  vez, unos 2 min en construir la escena).
+- Un primer plano es un recorte exacto del general si la cámara no se mueve: más focal, desplazamiento de lente y el
+  número f multiplicado por lo mismo (mismo diámetro de apertura, mismo desenfoque).
+- `use_persistent_data` con varias pasadas de capas agotó la memoria de la GPU: en `capas.py` va apagado salvo en el
+  vídeo y los primeros planos.
 
-## Estado (5 dic 2026, en pausa)
-- `edificio/escena.py`: hecho y comparado con `09-equipo-a-accesos.png`.
-  - Ya tiene: encuadre, plantas abiertas con su neón y su ambiente, azotea con cartel, antena y parabólica, torre del
-    ascensor, plaza y ciudad.
-  - Falta: personas (Mixamo), más detalle en los interiores y el bucle de vídeo.
-- `edificio/capas.py`: póster y anclas comprobados.
-  - Máscara: aún salen valores en el fondo.
-  - Fotogramas de la cabina: salían vacíos. La corrección (una sola capa de vista) está escrita pero sin probar.
-- Pendiente:
-  - el vídeo en bucle;
-  - los primeros planos;
-  - la capa web (vídeo, máscara con WebGL2, carteles, ascensor con su pantallita);
-  - la comparación final con su checklist.
+## Estado (6 dic 2026)
+- `edificio/`: escena, gente, capas y publicación hechos. Pendiente del «ASENTADO» de Darío (pantalla 9).
+- Siguientes escenas con esta técnica: fondo del museo (7) y portada (10).
