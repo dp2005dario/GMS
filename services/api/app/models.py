@@ -288,8 +288,13 @@ class RolloutCheck(Base):
 # Los embeddings de CLIP (image_embedding, text_embedding) no se mapean: se leen y escriben con SQL
 # (CAST(:v AS vector)), así no hace falta registrar el tipo «vector» en asyncpg.
 
-ASSET_KINDS = ("character", "prop", "environment", "vehicle", "weapon")
-REVIEW_STATUSES = ("wip", "review", "approved", "changes_requested")
+# Modelos 3D (la pestaña «Modelos») y los demás tipos del museo, cada uno en su pestaña
+MODEL_KINDS = ("character", "prop", "environment", "vehicle", "weapon")
+IMAGE_KINDS = ("texture", "ui")
+ASSET_KINDS = (*MODEL_KINDS, *IMAGE_KINDS, "animation", "audio")
+REVIEW_STATUSES = ("wip", "review", "approved", "changes_requested", "in_game")
+# Fases de la cadena de entrega de serie (cada estudio puede cambiarlas: `asset_pipelines`)
+DEFAULT_STAGES = ("Concepto", "Modelado", "Texturas", "Animación", "Motor")
 
 
 class Asset(Base):
@@ -311,6 +316,12 @@ class Asset(Base):
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     # Responsable (cambia en una salida segura o al caducar un pase); la autoría es created_by y no cambia
     owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Cadena de entrega: fase actual (índice en las fases del estudio) y responsable de cada fase ({"2": user_id})
+    stage: Mapped[int] = mapped_column(default=0)
+    stage_owners: Mapped[dict] = mapped_column(JSONB, default=dict)
+    in_game_build_id: Mapped[UUID | None] = mapped_column(ForeignKey("builds.id", ondelete="SET NULL"))
+    arena_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    arena_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -328,6 +339,8 @@ class AssetVersion(Base):
     original_bytes: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))
     note: Mapped[str | None] = mapped_column(String(500))
+    origin: Mapped[str | None] = mapped_column(String(20))
+    process_options: Mapped[dict | None] = mapped_column(JSONB)
     glb_key: Mapped[str | None] = mapped_column(String(300))
     glb_bytes: Mapped[int | None] = mapped_column(BigInteger)
     thumbnail_key: Mapped[str | None] = mapped_column(String(300))
@@ -372,7 +385,45 @@ class AssetReview(Base):
     from_status: Mapped[str | None] = mapped_column(String(20))
     to_status: Mapped[str | None] = mapped_column(String(20))
     anchor: Mapped[dict | None] = mapped_column(JSONB)
+    goal: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssetPipeline(Base):
+    __tablename__ = "asset_pipelines"
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"), primary_key=True)
+    stages: Mapped[list] = mapped_column(JSONB)
+    updated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssetDependency(Base):
+    """`asset_id` bloquea a `blocks_id`: hasta que se termine el primero, el segundo no puede avanzar."""
+
+    __tablename__ = "asset_dependencies"
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    asset_id: Mapped[UUID] = mapped_column(ForeignKey("assets.id"), primary_key=True)
+    blocks_id: Mapped[UUID] = mapped_column(ForeignKey("assets.id"), primary_key=True)
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssetSet(Base):
+    __tablename__ = "asset_sets"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    game_id: Mapped[UUID | None] = mapped_column(ForeignKey("games.id"))
+    name: Mapped[str] = mapped_column(String(80))
+    max_triangles: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssetSetMember(Base):
+    __tablename__ = "asset_set_members"
+    studio_id: Mapped[UUID] = mapped_column(ForeignKey("studios.id"))
+    set_id: Mapped[UUID] = mapped_column(ForeignKey("asset_sets.id", ondelete="CASCADE"), primary_key=True)
+    asset_id: Mapped[UUID] = mapped_column(ForeignKey("assets.id"), primary_key=True)
 
 
 class AssetBudget(Base):

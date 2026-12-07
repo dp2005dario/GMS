@@ -205,6 +205,7 @@ type AssetCreate struct {
 	Tags      []string `json:"tags,omitempty"`
 	License   *string  `json:"license,omitempty"`
 	Author    *string  `json:"author,omitempty"`
+	Origin    *string  `json:"origin,omitempty"`
 }
 
 // AssetFile registra una versión nueva de un asset que ya existe.
@@ -213,6 +214,7 @@ type AssetFile struct {
 	SizeBytes int64   `json:"size_bytes"`
 	SHA256    string  `json:"sha256"`
 	Note      *string `json:"note,omitempty"`
+	Origin    *string `json:"origin,omitempty"`
 }
 
 // PlatformStatus es el semáforo de una plataforma: el del original y, si se optimizó, el final.

@@ -30,6 +30,10 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - **Fase 6: calidad casi idéntica a la imagen (ADR 0017).** Las escenas de cámara fija (9, 7, 10) son un vídeo de Cycles
   con la capa interactiva encima. Las que giran (1, 2, 3, 5, 6) usan glTF con la luz horneada en Blender, más Three.js
   con bloom, reflejos y emisivos. Scripts en `render/`; Blender 5.3 portable en `C:\herramientas`.
+- **Fase 6: en los renders de Blender no va NADA que dependa del estudio** (nombres, assets, personajes, juegos, datos,
+  colores de estado). El render es solo el escenario genérico, igual para todos; lo de cada estudio lo pone la web
+  encima con sus datos reales (p. ej. el museo: pedestales vacíos y aros neutros en el render; la web coloca en 3D
+  los assets reales y tiñe cada aro con su fase). Se comprueba con un estudio nuevo que suba lo suyo.
 
 ## Estado (diciembre de 2026)
 
@@ -49,7 +53,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 | 6.2 · Acceso: tema de Keycloak GMS en español (`infra/keycloak/themes/gms`, login + correo, ADR 0014), Google/GitHub/Microsoft/Discord/GitLab activados por `GMS_IDP_*` + `sync.sh`, foto por proveedor, cuentas vinculadas en «Mi perfil», recuperar contraseña y confirmar email con Mailpit. Falta que Darío pruebe cada proveedor (`docs/operaciones/proveedores-de-acceso.md`) | 🟡 |
 | 6.4 · Pantalla 9 · A (Personas y Accesos): motor de escenas 3D (`scene/engine.ts`) y Vista 2D, edificio con una planta por zona de la matriz (`ZONES`), simulador, guardián de producción (despliegues a prod con doble llave, estado `awaiting`), pase de freelance, kit de bienvenida, limpieza de permisos (`permission_uses`), presencia voluntaria, salida segura (`assets.owner_id`), invitar por email, almacenamiento y conexiones reales (ADR 0015) | ✅ |
 | 6.5 · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro): simulacro de cuenta comprometida (`app/oversight.py`, solo lee), recibos de aprobación atados al sha256, desviaciones frente a los accesos acordados (`access_agreements`), conservación de builds (`retention_rules`, estado `purged`), sello de la crónica (ADR 0016) | ✅ |
-| 6.4b · Edificio de la pantalla 9 renderizado en Blender (ADR 0017): `render/edificio/` (escena, capas, publicar), personas de Mixamo (`render/comun/personas.py`), web `BuildingScene.tsx` + `scene/edificio.ts` (puro) + `scene/edificioGl.ts` (WebGL2). Render genérico: nombre del estudio, letreros y equipo real los pone la web. Vídeos en la Release `escenas-v1` (`sh scripts/escenas.sh`). **Espera el «ASENTADO»** | 🟡 |
+| 6.4b · Edificio de la pantalla 9 renderizado en Blender (ADR 0017): `render/edificio/` (escena, capas, publicar), personas de Mixamo (`render/comun/personas.py`), web `BuildingScene.tsx` + `scene/edificio.ts` (puro) + `scene/edificioGl.ts` (WebGL2). Render genérico: nombre del estudio, letreros y equipo real los pone la web. Vídeos en la Release `escenas-v1` (`sh scripts/escenas.sh`). Asentado por Darío el 7 dic 2026 | ✅ |
+| 6.6 + 6.7 · Pantalla 7 (Assets y revisiones, ADR 0018): sala de Cycles genérica (`render/museo/`, pedestales laterales vacíos) y assets REALES en 3D encima (`components/museo/`, `scene/museoEscena.ts`, lógica pura en `museo.ts`): comparar versiones (silueta/deslizador), objetivos medibles («Hoja +21 % ✓»), cadena de entrega con responsable, dependencias y prioridad (`unblocks`), conjuntos, optimización con opciones, densidad, rayos X; tipos animación/textura/UI/audio; migración 0015. Falta que Darío lo asiente | 🟡 |
 | 7 (a decidir) · Listo para producción: SDK Unity/Godot/Unreal, subida por partes, alojamiento serio, revisión de seguridad | ⚪ |
 
 ## Arquitectura
@@ -88,7 +93,8 @@ Alcance de un proyecto de 6–9 meses, hecho en ~1 mes junto a Claude. Nivel sen
 - `apps/web` — React 19 + Vite + react-router 7 + oidc-client-ts + Three.js. `App.tsx` solo enruta (portada, `/invitacion`,
   `/callback`, `/play`); el panel con sesión está en `StudioApp.tsx` y se descarga en diferido: la portada no debe
   importar nada del panel ni Three.js (lo comprueba la lista de scripts en Playwright). Demos en `src/games/`
-  (carreras y mazmorra). Museo: `components/AssetsPanel.tsx` + `AssetDetailView.tsx` + visor `AssetViewer.tsx`
+  (carreras y mazmorra). Museo (pantalla 7): `components/museo/MuseumScreen.tsx` + `MuseumStage.tsx`; la ficha técnica
+  completa sigue en `AssetDetailView.tsx` con el visor `AssetViewer.tsx`
   (meshopt + KTX2; el transcodificador de Basis lo sirve en `/basis/` un plugin de `vite.config.ts`). SDK `sdk/js` (`@gms/sdk`): config con ETag, `track()`, `release()`.
 - `infra/` — docker-compose: postgres (`pgvector/pgvector:pg17-trixie`), redis, storage (**RustFS**, compatible S3; MinIO ya no está en Docker
   Hub), keycloak (`/auth`, realm `gms`), api, ingest, worker-ai, worker-assets, backup, jaeger (`127.0.0.1:16686`), mail (Mailpit, `127.0.0.1:8025`), web, caddy

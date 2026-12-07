@@ -321,9 +321,17 @@ class BugReportUpdate(BaseModel):
 
 # ---------- Assets ----------
 
-AssetKind = Literal["character", "prop", "environment", "vehicle", "weapon"]
-ReviewStatus = Literal["wip", "review", "approved", "changes_requested"]
-SourceFormat = Literal["glb", "gltf", "fbx"]
+AssetKind = Literal["character", "prop", "environment", "vehicle", "weapon", "texture", "animation", "audio", "ui"]
+ReviewStatus = Literal["wip", "review", "approved", "changes_requested", "in_game"]
+SourceFormat = Literal["glb", "gltf", "fbx", "png", "jpg", "webp", "ktx2", "svg", "wav", "ogg", "mp3"]
+# Qué archivos admite cada tipo (la extensión decide el formato; .jpeg cuenta como jpg)
+FORMATS_BY_KIND: dict[str, tuple[str, ...]] = {
+    **{k: ("glb", "gltf", "fbx") for k in ("character", "prop", "environment", "vehicle", "weapon", "animation")},
+    "texture": ("png", "jpg", "webp", "ktx2"),
+    "ui": ("png", "jpg", "webp", "svg"),
+    "audio": ("wav", "ogg", "mp3"),
+}
+ALL_FORMATS = ("glb", "gltf", "fbx", "png", "jpg", "webp", "ktx2", "svg", "wav", "ogg", "mp3")
 Sha256 = Field(
     pattern=r"^[0-9a-fA-F]{64}$",
     description="Hash SHA-256 del archivo (sirve también para no guardar dos veces el mismo)",
@@ -346,6 +354,12 @@ class AssetFileIn(BaseModel):
     size_bytes: int = Field(gt=0, le=MAX_ASSET_BYTES, examples=[680116])
     sha256: str = Sha256
     note: str | None = Field(default=None, max_length=500, examples=["Primera versión"])
+    origin: str | None = Field(
+        default=None,
+        pattern=r"^[a-z0-9-]{2,20}$",
+        description="Desde dónde se sube: blender, maya, substance, cli, web… (lo manda el exportador o la CLI)",
+        examples=["blender"],
+    )
 
     @field_validator("sha256")
     @classmethod
@@ -355,7 +369,8 @@ class AssetFileIn(BaseModel):
     @property
     def source_format(self) -> str:
         extension = self.filename.rsplit(".", 1)[-1].lower() if "." in self.filename else ""
-        if extension not in ("glb", "gltf", "fbx"):
+        extension = "jpg" if extension == "jpeg" else extension
+        if extension not in ALL_FORMATS:
             raise ValueError("formato no admitido")
         return extension
 
@@ -410,6 +425,8 @@ class AssetVersionOut(BaseModel):
     original_bytes: int
     sha256: str
     note: str | None
+    origin: str | None = None
+    process_options: dict | None = None
     glb_bytes: int | None
     stats: dict | None
     validation: dict | None
@@ -441,11 +458,19 @@ class AssetOut(BaseModel):
     current_version: int
     platform_status: dict
     created_by: UUID | None
+    owner_id: UUID | None = None
+    stage: int = 0
+    stage_owners: dict = {}
+    in_game_build_id: UUID | None = None
+    arena_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
     thumbnail_url: str | None = None
     processing: bool = False
     score: float | None = None
+    # Prioridad: personas que esperan a que este asset avance (lo bloquea a ellas, directa o indirectamente)
+    unblocks: int = 0
+    blocks: list[str] = []
 
 
 class AssetPage(BaseModel):
@@ -454,9 +479,25 @@ class AssetPage(BaseModel):
     total: int
 
 
+class AssetGoal(BaseModel):
+    """Cambio pedido medible: «la hoja tiene que ser un 20 % más larga» → parte «Hoja», `length`, +0,20."""
+
+    part: str | None = Field(default=None, max_length=80, description="Nodo del glTF; vacío = el modelo entero")
+    metric: Literal["length", "width", "height", "depth"] = "length"
+    change: float = Field(ge=-0.9, le=5, examples=[0.2], description="Cambio relativo: 0,2 = +20 %")
+
+    @field_validator("change")
+    @classmethod
+    def not_zero(cls, value: float) -> float:
+        if abs(value) < 0.01:
+            raise ValueError("El cambio tiene que ser de al menos un 1 %")
+        return value
+
+
 class AssetReviewIn(BaseModel):
     body: str | None = Field(default=None, min_length=1, max_length=2000, examples=["La capa atraviesa la espada"])
     to_status: ReviewStatus | None = Field(default=None, examples=["changes_requested"])
+    goal: AssetGoal | None = None
     anchor: dict | None = Field(
         default=None,
         description="Ángulo de cámara, fotograma y punto del comentario: {camera:{position,target}, frame, point}",
@@ -475,12 +516,69 @@ class AssetReviewOut(BaseModel):
     from_status: str | None
     to_status: str | None
     anchor: dict | None
+    goal: dict | None = None
     created_at: datetime
 
 
 class AssetDetail(AssetOut):
     versions: list[AssetVersionOut]
     reviews: list[AssetReviewOut]
+    # Objetivos medibles de las revisiones y si la versión nueva los cumple
+    goals: list[dict] = []
+    # Cadena de entrega: fases del estudio, en cuál está y quién lleva cada una
+    pipeline: dict = {}
+    # Lo que bloquea este asset y lo que lo bloquea a él
+    dependencies: dict = {}
+    # Conjuntos de los que forma parte, con la suma de triángulos por plataforma
+    sets: list[dict] = []
+    in_game_build: dict | None = None
+
+
+class AssetDependencyIn(BaseModel):
+    blocks: str = Field(min_length=1, max_length=80, description="Asset al que bloquea (slug o id)")
+
+
+class AssetPipelineIn(BaseModel):
+    stages: list[str] = Field(min_length=2, max_length=8, examples=[["Concepto", "Modelado", "Texturas", "Motor"]])
+
+    @field_validator("stages")
+    @classmethod
+    def clean(cls, value: list[str]) -> list[str]:
+        out = [v.strip()[:24] for v in value if v.strip()]
+        if len(out) < 2 or len(set(out)) != len(out):
+            raise ValueError("Hacen falta al menos dos fases, sin repetir")
+        return out
+
+
+class AssetStageIn(BaseModel):
+    stage: int | None = Field(default=None, ge=0, le=7, description="Mover el asset a esta fase")
+    owners: dict[str, UUID | None] | None = Field(
+        default=None, description='Responsable de cada fase: {"2": user_id}; null lo quita'
+    )
+
+
+class AssetSetIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80, examples=["Guerrero + armadura + espada"])
+    game_id: UUID | None = None
+    members: list[str] = Field(min_length=1, max_length=40, description="Assets del conjunto (slug o id)")
+    max_triangles: dict[Literal["steam", "playstation", "switch", "web"], int] = Field(
+        default_factory=dict, examples=[{"switch": 45000}]
+    )
+
+
+class AssetProcessOptions(BaseModel):
+    """«Generar versión optimizada»: qué pasos aplicar y para qué plataformas (vacío = las que no cumplen)."""
+
+    textures: bool = Field(default=True, description="Reducir texturas al lado y la memoria de la plataforma")
+    lods: bool = Field(default=True, description="Simplificar la malla y generar LOD 1 y LOD 2")
+    compress: bool = Field(default=True, description="Comprimir texturas (KTX2: ASTC/BC en la GPU) y geometría")
+    platforms: list[Literal["steam", "playstation", "switch", "web"]] | None = Field(
+        default=None, description="Solo estas plataformas; vacío = todas las que no cumplen («Aplicar a todas»)"
+    )
+
+
+class AssetInGameIn(BaseModel):
+    build_id: UUID
 
 
 class AssetUploadTicket(BaseModel):

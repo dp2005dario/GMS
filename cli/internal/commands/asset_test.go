@@ -206,3 +206,40 @@ func TestAssetFormatting(t *testing.T) {
 		t.Errorf("splitTags: %q", got)
 	}
 }
+
+func TestPushAssetKnowsEveryKindAndItsFormats(t *testing.T) {
+	client := api.New("http://no-existe.invalid", nil)
+	wrong := map[string]AssetPushOptions{
+		"golpe.glb":    {Kind: "audio"},
+		"heroe.png":    {Kind: "character"},
+		"icono.ktx2":   {Kind: "ui"},
+		"runas.png":    {},
+		"espada.glb":   {Kind: "weapon", Origin: "Blender 5"},
+		"modelo.blend": {Kind: "prop"},
+	}
+	for name, opts := range wrong {
+		path := writeTemp(t, name, []byte("x"))
+		if _, err := PushAsset(context.Background(), client, "s1", path, opts); err == nil {
+			t.Errorf("%s %+v: esperaba un error", name, opts)
+		}
+	}
+}
+
+func TestPushAssetSendsTheOriginAndInfersSounds(t *testing.T) {
+	f := newFakeMuseum(t)
+	path := writeTemp(t, "golpe-de-espada.wav", []byte("RIFF"))
+	if _, err := PushAsset(context.Background(), f.client(), "s1", path, AssetPushOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if f.created.Kind != "audio" || f.created.Origin == nil || *f.created.Origin != "cli" {
+		t.Errorf("esperaba un sonido subido desde la CLI: %+v", f.created)
+	}
+	f = newFakeMuseum(t)
+	path = writeTemp(t, "espada.glb", []byte("glTF"))
+	if _, err := PushAsset(context.Background(), f.client(), "s1", path, AssetPushOptions{Kind: "weapon", Origin: "blender"}); err != nil {
+		t.Fatal(err)
+	}
+	if *f.created.Origin != "blender" {
+		t.Errorf("esperaba origen blender: %+v", f.created)
+	}
+}

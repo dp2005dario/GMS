@@ -10,6 +10,9 @@
  *    Si no hay `ktx` (KTX-Software) instalado, WebP: ahorra descarga, pero no memoria de GPU.
  * 5. LOD1 y LOD2 (50 % y 25 % de LOD0) para la distancia.
  * 6. Compresión meshopt de la geometría y las animaciones (EXT_meshopt_compression).
+ *
+ * Desde la web («Generar versión optimizada») se puede apagar cada grupo de pasos: reducir texturas, mallas y LOD,
+ * y comprimir (KTX2 y meshopt). Lo apagado se anota también: así se ve por qué una plataforma sigue en rojo.
  */
 
 import { execFile } from "node:child_process";
@@ -65,9 +68,21 @@ export interface Variant {
   steps: Step[];
   /** Lo que no se puede arreglar solo (p. ej. demasiados huesos). */
   warnings: string[];
+  /** Extensión y tipo del archivo (por defecto GLB; las imágenes salen en KTX2 o WebP). */
+  ext?: string;
+  contentType?: string;
 }
 
 const fmt = (n: number) => n.toLocaleString("es-ES");
+
+/** Qué pasos aplicar («Configuración de optimización» en la web). Por defecto, todos. */
+export interface OptimizeOptions {
+  textures: boolean;
+  lods: boolean;
+  compress: boolean;
+}
+
+export const ALL_STEPS: OptimizeOptions = { textures: true, lods: true, compress: true };
 
 // ---------- KTX2 ----------
 
@@ -92,7 +107,7 @@ function slotsOf(document: Document, texture: Texture): string[] {
     .filter((n) => n !== "textures");
 }
 
-async function encodeKtx2(png: Uint8Array, slots: string[]): Promise<Uint8Array> {
+export async function encodeKtx2(png: Uint8Array, slots: string[]): Promise<Uint8Array> {
   const dir = await mkdtemp(join(tmpdir(), "gms-ktx-"));
   try {
     const input = join(dir, "in.png");
@@ -363,28 +378,30 @@ async function makeLod(lod0: Document, level: number, fraction: number, side: nu
   return { level, glb: await write(copy), triangles: after.triangles, vertices: after.vertices };
 }
 
-export async function optimizeFor(normalizedGlb: Uint8Array, budget: Budget): Promise<Variant> {
+export async function optimizeFor(normalizedGlb: Uint8Array, budget: Budget, options: OptimizeOptions = ALL_STEPS): Promise<Variant> {
   const io = await getIO();
   const document = await io.readBinary(normalizedGlb);
   const original = computeStats(document, normalizedGlb.byteLength);
   const steps: Step[] = [];
   const warnings: string[] = [];
-  const ktx = await hasKtx();
+  const ktx = options.compress && (await hasKtx());
 
   await clean(document, steps);
   await reduceMaterials(document, budget, steps);
-  await reduceGeometry(document, budget, steps, warnings);
+  if (options.lods) await reduceGeometry(document, budget, steps, warnings);
+  else warnings.push("Sin optimizar mallas (LOD): la geometría es la del original");
 
   const beforeTextures = computeStats(document, 0);
-  const side = textureSide(beforeTextures, budget, ktx);
-  await resizeTextures(document, side);
+  const side = options.textures ? textureSide(beforeTextures, budget, ktx) : Math.max(1, beforeTextures.max_texture_size);
+  if (options.textures) await resizeTextures(document, side);
+  else if (beforeTextures.texture_count > 0) warnings.push("Sin reducir texturas: se quedan a su tamaño original");
   // La miniatura se dibuja aquí: geometría final y texturas ya reducidas, pero aún decodificables
   const thumbnail = await renderThumbnail(document);
   // LODs: copias más simples para cuando el modelo se ve de lejos
-  const lod1 = await makeLod(document, 1, 0.5, side, ktx);
-  const lod2 = await makeLod(document, 2, 0.25, side, ktx);
-  await encodeTextures(document, ktx);
-  if (beforeTextures.texture_count > 0) {
+  const lod1 = options.lods ? await makeLod(document, 1, 0.5, side, ktx) : null;
+  const lod2 = options.lods ? await makeLod(document, 2, 0.25, side, ktx) : null;
+  if (options.compress) await encodeTextures(document, ktx);
+  if (beforeTextures.texture_count > 0 && (options.textures || options.compress)) {
     const sizes = [...new Set(beforeTextures.textures.map((t) => Math.max(t.width, t.height)))].sort((a, b) => b - a);
     const after = Math.min(side, sizes[0]);
     const change = sizes[0] > after ? `${sizes.map((s) => `${s}`).join("/")} → ${after} px` : `${after} px`;
@@ -397,13 +414,18 @@ export async function optimizeFor(normalizedGlb: Uint8Array, budget: Budget): Pr
   }
 
   const lod0Counts = counts(document);
-  await compress(document);
-  steps.push({ step: "compress", detail: "Geometría y animaciones comprimidas con meshopt (EXT_meshopt_compression)" });
+  if (options.compress) {
+    await compress(document);
+    steps.push({ step: "compress", detail: "Geometría y animaciones comprimidas con meshopt (EXT_meshopt_compression)" });
+  } else {
+    warnings.push("Sin comprimir: ni KTX2 en las texturas ni meshopt en la geometría");
+  }
   let glb = await write(document);
   let stats = computeStats(await io.readBinary(glb), glb.byteLength);
 
   // Si aún pesa demasiado, se bajan las texturas a la mitad (pocas veces hace falta)
-  for (let attempt = 0; attempt < 3 && stats.file_bytes > budget.max_file_bytes * TARGET_FRACTION && stats.texture_count > 0; attempt++) {
+  const allSteps = options.textures && options.lods && options.compress;
+  for (let attempt = 0; allSteps && attempt < 3 && stats.file_bytes > budget.max_file_bytes * TARGET_FRACTION && stats.texture_count > 0; attempt++) {
     const smaller = await io.readBinary(normalizedGlb);
     const retry = await optimizeSmallerTextures(smaller, budget, Math.max(64, (stats.max_texture_size || side) / 2), ktx);
     glb = retry;
@@ -411,10 +433,12 @@ export async function optimizeFor(normalizedGlb: Uint8Array, budget: Budget): Pr
     steps.push({ step: "textures", detail: `Archivo aún grande: texturas reducidas a ${stats.max_texture_size} px` });
   }
 
-  steps.push({
-    step: "lods",
-    detail: `LODs: LOD0 ${fmt(lod0Counts.triangles)} · LOD1 ${fmt(lod1.triangles)} · LOD2 ${fmt(lod2.triangles)} triángulos`,
-  });
+  if (lod1 && lod2) {
+    steps.push({
+      step: "lods",
+      detail: `LODs: LOD0 ${fmt(lod0Counts.triangles)} · LOD1 ${fmt(lod1.triangles)} · LOD2 ${fmt(lod2.triangles)} triángulos`,
+    });
+  }
   for (const metric of overBudget(stats, budget)) {
     if (metric === "bones") warnings.push(`Tiene ${stats.bones} huesos (límite ${budget.max_bones}): hay que simplificar el esqueleto a mano`);
     if (metric === "materials") {
@@ -428,7 +452,7 @@ export async function optimizeFor(normalizedGlb: Uint8Array, budget: Budget): Pr
     glb,
     thumbnail,
     stats,
-    lods: [{ level: 0, glb, triangles: lod0Counts.triangles, vertices: lod0Counts.vertices }, lod1, lod2],
+    lods: [{ level: 0, glb, triangles: lod0Counts.triangles, vertices: lod0Counts.vertices }, ...(lod1 && lod2 ? [lod1, lod2] : [])],
     steps,
     warnings,
   };

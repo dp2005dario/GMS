@@ -1,7 +1,19 @@
 // Llamadas a la API del museo de assets (separadas de assets.ts, que son tipos y funciones puras con tests).
 
 import { ApiError, request } from "./api";
-import { assetQuery, type Anchor, type AssetDetail, type AssetFilters, type AssetPage, type Review, type ReviewStatus } from "./assets";
+import {
+  assetQuery,
+  type Anchor,
+  type Asset,
+  type AssetDetail,
+  type AssetFilters,
+  type AssetPage,
+  type AssetRef,
+  type AssetSet,
+  type Goal,
+  type Review,
+  type ReviewStatus,
+} from "./assets";
 import { accessToken } from "./auth";
 import type { Platform } from "./platforms";
 
@@ -12,8 +24,20 @@ export const assetsApi = {
     request<AssetPage>("GET", `/v1/studios/${studio}/assets/search${assetQuery({ kind: filters.kind, game_id: filters.game_id }, { q, limit: "48" })}`),
   get: (studio: string, ref: string) => request<AssetDetail>("GET", `/v1/studios/${studio}/assets/${ref}`),
   similar: (studio: string, ref: string) => request<AssetPage>("GET", `/v1/studios/${studio}/assets/${ref}/similar`),
-  review: (studio: string, ref: string, body: { body?: string; to_status?: ReviewStatus; anchor?: Anchor }) =>
+  review: (studio: string, ref: string, body: { body?: string; to_status?: ReviewStatus; anchor?: Anchor; goal?: Goal }) =>
     request<Review>("POST", `/v1/studios/${studio}/assets/${ref}/reviews`, body),
+  sets: (studio: string, game?: string) =>
+    request<AssetSet[]>("GET", `/v1/studios/${studio}/asset-sets${game ? `?game_id=${game}` : ""}`),
+  addDependency: (studio: string, ref: string, blocks: string) =>
+    request<{ blocks: AssetRef[]; blocked_by: AssetRef[] }>("POST", `/v1/studios/${studio}/assets/${ref}/dependencies`, { blocks }),
+  reprocess: (
+    studio: string,
+    ref: string,
+    version: number,
+    options: { textures: boolean; lods: boolean; compress: boolean; platforms: Platform[] | null },
+  ) => request<unknown>("POST", `/v1/studios/${studio}/assets/${ref}/versions/${version}/reprocess`, options),
+  arena: (studio: string, ref: string, on: boolean) =>
+    request<Asset>(on ? "POST" : "DELETE", `/v1/studios/${studio}/assets/${ref}/arena`),
   download: (studio: string, ref: string, opts: { version?: number; platform?: Platform; original?: boolean }) =>
     request<{ url: string; filename: string; bytes: number; kind: string; version: number }>(
       "GET",

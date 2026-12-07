@@ -19,7 +19,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ASSET_KINDS, PLATFORMS, Asset, AssetBudget, AssetVariant, AssetVersion
+from app.models import ASSET_KINDS, MODEL_KINDS, PLATFORMS, Asset, AssetBudget, AssetVariant, AssetVersion
 
 MB = 1024 * 1024
 AMBER_FROM = 0.8
@@ -50,11 +50,39 @@ _DEFAULTS: dict[str, dict[str, tuple[int, int, int, int, int, int, int]]] = {
         "switch": (30_000, 35_000, 6, 16 * MB, 1024, 32, 10 * MB),
         "web": (40_000, 50_000, 6, 24 * MB, 2048, 32, 8 * MB),
     },
+    # Un arma de primer plano en PC y consola admite texturas 4K (la espada del héroe se ve a pantalla completa)
     "weapon": {
-        "steam": (15_000, 20_000, 4, 24 * MB, 2048, 16, 8 * MB),
-        "playstation": (15_000, 20_000, 4, 24 * MB, 2048, 16, 8 * MB),
+        "steam": (15_000, 20_000, 4, 128 * MB, 4096, 16, 48 * MB),
+        "playstation": (15_000, 20_000, 4, 128 * MB, 4096, 16, 48 * MB),
         "switch": (3_000, 4_000, 2, 4 * MB, 512, 8, 3 * MB // 2),
         "web": (5_000, 6_000, 2, 8 * MB, 1024, 8, 3 * MB // 2),
+    },
+    # Las animaciones llevan su esqueleto (y la malla para verlas): lo que cuenta son los huesos y el tamaño
+    "animation": {
+        "steam": (100_000, 120_000, 8, 96 * MB, 4096, 256, 30 * MB),
+        "playstation": (100_000, 120_000, 8, 96 * MB, 4096, 256, 30 * MB),
+        "switch": (20_000, 20_000, 3, 12 * MB, 1024, 64, 6 * MB),
+        "web": (30_000, 35_000, 4, 24 * MB, 2048, 100, 4 * MB),
+    },
+    # Imágenes sueltas: memoria de GPU, lado máximo y tamaño del archivo (sin geometría: esos límites no cuentan)
+    "texture": {
+        "steam": (1, 1, 1, 96 * MB, 4096, 0, 32 * MB),
+        "playstation": (1, 1, 1, 96 * MB, 4096, 0, 32 * MB),
+        "switch": (1, 1, 1, 8 * MB, 1024, 0, 4 * MB),
+        "web": (1, 1, 1, 16 * MB, 2048, 0, 4 * MB),
+    },
+    "ui": {
+        "steam": (1, 1, 1, 16 * MB, 2048, 0, 4 * MB),
+        "playstation": (1, 1, 1, 16 * MB, 2048, 0, 4 * MB),
+        "switch": (1, 1, 1, 4 * MB, 1024, 0, 1 * MB),
+        "web": (1, 1, 1, 4 * MB, 1024, 0, 1 * MB // 2),
+    },
+    # Audio: solo el tamaño del archivo (y, en la revisión automática, frecuencia y saturación)
+    "audio": {
+        "steam": (1, 1, 1, 1, 16, 0, 20 * MB),
+        "playstation": (1, 1, 1, 1, 16, 0, 20 * MB),
+        "switch": (1, 1, 1, 1, 16, 0, 4 * MB),
+        "web": (1, 1, 1, 1, 16, 0, 2 * MB),
     },
 }
 
@@ -79,6 +107,13 @@ METRICS = (
 )
 STATUS_ORDER = {"green": 0, "amber": 1, "red": 2}
 CAPS = {"max_texture_size"}
+# Qué métricas cuentan en cada tipo (una textura no tiene triángulos; un audio, ni texturas)
+_IMAGE_METRICS = ("texture_memory", "max_texture_size", "file_bytes")
+KIND_METRICS: dict[str, tuple[str, ...]] = {
+    "texture": _IMAGE_METRICS,
+    "ui": _IMAGE_METRICS,
+    "audio": ("file_bytes",),
+}
 
 
 def default_budget(kind: str, platform: str) -> dict[str, int]:
@@ -108,11 +143,14 @@ def format_value(value: float, unit: str) -> str:
     return f"{int(value):,}".replace(",", ".") if value >= 10_000 else str(int(value))
 
 
-def evaluate(stats: dict, budget: dict) -> dict:
+def evaluate(stats: dict, budget: dict, kind: str | None = None) -> dict:
     """Semáforo de una ficha técnica frente a un presupuesto, con el motivo de cada métrica que no está en verde."""
     status = "green"
     reasons = []
+    only = KIND_METRICS.get(kind or "")
     for metric, limit_name, label, unit in METRICS:
+        if only is not None and metric not in only:
+            continue
         value = stats.get(metric) or 0
         limit = budget[limit_name]
         ratio = value / limit if limit else (0 if value == 0 else float("inf"))
@@ -136,15 +174,15 @@ def evaluate(stats: dict, budget: dict) -> dict:
     return {"status": status, "reasons": reasons}
 
 
-def platform_status(stats: dict, budgets: dict[str, dict], variants: dict[str, dict]) -> dict:
+def platform_status(stats: dict, budgets: dict[str, dict], variants: dict[str, dict], kind: str | None = None) -> dict:
     """Estado por plataforma de una versión: el del original y, si hay variante optimizada, el final."""
     result = {}
     for platform in PLATFORMS:
         budget = budgets[platform]
-        original = evaluate(stats, budget)
+        original = evaluate(stats, budget, kind)
         entry = {"status": original["status"], "original": original["status"], "reasons": original["reasons"]}
         if platform in variants and original["status"] == "red":
-            optimized = evaluate(variants[platform], budget)
+            optimized = evaluate(variants[platform], budget, kind)
             entry |= {
                 "status": optimized["status"],
                 "optimized": optimized["status"],
@@ -168,7 +206,7 @@ async def refresh_platform_status(session: AsyncSession, asset: Asset, budgets: 
         v.platform: v.stats
         for v in await session.scalars(select(AssetVariant).where(AssetVariant.version_id == version.id))
     }
-    asset.platform_status = platform_status(version.stats, budgets[asset.kind], variants)
+    asset.platform_status = platform_status(version.stats, budgets[asset.kind], variants, asset.kind)
 
 
 def _pct(before: float, after: float) -> str:
@@ -215,7 +253,16 @@ def diff_stats(before: dict | None, after: dict) -> list[dict]:
 
 def search_text(name: str, kind: str, tags: Iterable[str], description: str | None) -> str:
     """Lo que se convierte en embedding de texto del asset (nombre, tipo, etiquetas y descripción)."""
-    kind_es = {"character": "personaje", "prop": "objeto", "environment": "escenario", "vehicle": "vehículo"}
+    kind_es = {
+        "character": "personaje",
+        "prop": "objeto",
+        "environment": "escenario",
+        "vehicle": "vehículo",
+        "texture": "textura",
+        "animation": "animación",
+        "audio": "sonido",
+        "ui": "icono de interfaz",
+    }
     parts = [name, kind_es.get(kind, "arma"), *tags]
     if description:
         parts.append(description)
@@ -255,3 +302,150 @@ def query_words(query: str) -> list[str]:
 def vector_literal(vector: Iterable[float]) -> str:
     """Formato de texto de pgvector: «[0.1,0.2,…]» (se pasa con CAST(:v AS vector))."""
     return "[" + ",".join(f"{v:.6f}" for v in vector) + "]"
+
+
+# ---------- Objetivos medibles («la hoja +20 %») ----------
+
+GOAL_AXES = {"width": 0, "height": 1, "depth": 2}  # glTF: y arriba
+GOAL_TOLERANCE = 0.005  # medio punto: «+19,6 %» cumple un «+20 %» (redondeo de la exportación)
+
+
+def part_size(stats: dict | None, part: str | None) -> list[float] | None:
+    """Tamaño (x, y, z) de una parte con nombre (nodo del glTF) o, sin parte, del modelo entero."""
+    if not stats:
+        return None
+    if not part:
+        return (stats.get("bbox") or {}).get("size")
+    wanted = part.strip().lower()
+    for item in stats.get("parts") or []:
+        if item.get("name", "").strip().lower() == wanted:
+            return item.get("size")
+    return None
+
+
+def measure(size: list[float] | None, metric: str) -> float | None:
+    if not size:
+        return None
+    return max(size) if metric == "length" else size[GOAL_AXES[metric]]
+
+
+def check_goal(goal: dict, before: dict | None, after: dict | None) -> dict:
+    """Compara una parte entre dos versiones: cuánto cambió de verdad frente a lo que se pidió."""
+    b = measure(part_size(before, goal.get("part")), goal.get("metric", "length"))
+    a = measure(part_size(after, goal.get("part")), goal.get("metric", "length"))
+    requested = float(goal["change"])
+    if not b or a is None:
+        return {"measured": None, "met": None, "before": b, "after": a}
+    change = a / b - 1
+    met = change >= requested - GOAL_TOLERANCE if requested > 0 else change <= requested + GOAL_TOLERANCE
+    return {"measured": round(change, 4), "met": met, "before": round(b, 4), "after": round(a, 4)}
+
+
+def goals_for(reviews: list[dict], versions: dict[int, dict]) -> list[dict]:
+    """Cada objetivo pedido en una revisión, medido contra la primera versión procesada posterior.
+
+    `reviews`: [{id, version_number, goal, body, author_name}] · `versions`: {número: ficha técnica} (solo las
+    procesadas). Si aún no hay versión nueva, el objetivo queda pendiente (`met` = None)."""
+    out = []
+    for review in reviews:
+        goal = review.get("goal")
+        if not goal:
+            continue
+        before_n = review["version_number"]
+        later = sorted(n for n in versions if n > before_n)
+        after_n = later[0] if later else None
+        result = check_goal(goal, versions.get(before_n), versions.get(after_n) if after_n else None)
+        out.append(
+            {
+                "review_id": str(review["id"]),
+                "part": goal.get("part"),
+                "metric": goal.get("metric", "length"),
+                "requested": goal["change"],
+                "from_version": before_n,
+                "to_version": after_n,
+                "body": review.get("body"),
+                "author_name": review.get("author_name"),
+            }
+            | result
+        )
+    return out
+
+
+# ---------- Prioridad por bloqueos («desbloquea a 3 personas») ----------
+
+
+def blocked_by_graph(edges: Iterable[tuple]) -> dict:
+    """{asset: {assets a los que bloquea}} a partir de las filas (asset_id, blocks_id)."""
+    graph: dict = {}
+    for a, b in edges:
+        graph.setdefault(a, set()).add(b)
+    return graph
+
+
+def downstream(asset_id, graph: dict) -> set:
+    """Todo lo que espera a este asset, directa o indirectamente (sin ciclos infinitos)."""
+    seen: set = set()
+    pending = list(graph.get(asset_id, ()))
+    while pending:
+        current = pending.pop()
+        if current in seen or current == asset_id:
+            continue
+        seen.add(current)
+        pending.extend(graph.get(current, ()))
+    return seen
+
+
+def responsible(asset: dict) -> str | None:
+    """Quién lleva la fase actual del asset (o, si nadie, su responsable general)."""
+    owners = asset.get("stage_owners") or {}
+    who = owners.get(str(asset.get("stage", 0))) or asset.get("owner_id")
+    return str(who) if who else None
+
+
+def unblocks(asset_id, graph: dict, assets: dict) -> int:
+    """Personas distintas que esperan a este asset: los responsables de lo que bloquea, terminado o no excluido."""
+    own = responsible(assets[asset_id]) if asset_id in assets else None
+    people = set()
+    for other in downstream(asset_id, graph):
+        item = assets.get(other)
+        if not item or item.get("review_status") in ("approved", "in_game"):
+            continue
+        who = responsible(item)
+        if who and who != own:
+            people.add(who)
+    return len(people)
+
+
+# ---------- Conjuntos ----------
+
+
+def set_totals(members: list[dict], limits: dict, budgets: dict) -> dict:
+    """Triángulos del conjunto en cada plataforma (con la variante optimizada si la hay) frente a su límite.
+
+    `members`: [{kind, stats, variants: {plataforma: ficha}}] · `limits`: los del conjunto ({"switch": 45000}); si
+    falta una plataforma, la suma de los presupuestos de cada pieza."""
+    out = {}
+    for platform in PLATFORMS:
+        total = 0
+        default_limit = 0
+        for m in members:
+            stats = (m.get("variants") or {}).get(platform) or m.get("stats") or {}
+            total += stats.get("triangles") or 0
+            default_limit += budgets[m["kind"]][platform]["max_triangles"] if m["kind"] in budgets else 0
+        limit = int(limits.get(platform) or default_limit)
+        status = "red" if total > limit else "amber" if limit and total / limit >= AMBER_FROM else "green"
+        out[platform] = {"triangles": total, "limit": limit, "status": status}
+    return out
+
+
+# ---------- Cadena de entrega ----------
+
+# Fase en la que entra un asset nuevo según su tipo, si el estudio tiene una fase con ese nombre
+INITIAL_STAGE = {**{k: "Modelado" for k in MODEL_KINDS}, "texture": "Texturas", "animation": "Animación"}
+
+
+def initial_stage(kind: str, stages: list[str]) -> int:
+    """Un modelo que se sube ya pasó el concepto: entra en «Modelado» (si el estudio la tiene); si no, en la primera."""
+    wanted = INITIAL_STAGE.get(kind)
+    lower = [s.lower() for s in stages]
+    return lower.index(wanted.lower()) if wanted and wanted.lower() in lower else 0

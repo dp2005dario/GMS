@@ -3,8 +3,8 @@
 import { PLATFORM_ORDER, type Platform } from "./platforms";
 
 export type Light = "green" | "amber" | "red";
-export type AssetKind = "character" | "prop" | "environment" | "vehicle" | "weapon";
-export type ReviewStatus = "wip" | "review" | "approved" | "changes_requested";
+export type AssetKind = "character" | "prop" | "environment" | "vehicle" | "weapon" | "animation" | "texture" | "ui" | "audio";
+export type ReviewStatus = "wip" | "review" | "approved" | "changes_requested" | "in_game";
 
 export type Reason = { metric: string; status: Light; value: number; limit: number; percent: number | null; message: string };
 export type PlatformStatus = {
@@ -31,6 +31,18 @@ export type AssetStats = {
   morph_targets: number;
   animations: { name: string; duration: number; channels: number }[];
   bbox: { min: number[]; max: number[]; size: number[] } | null;
+  parts?: { name: string; size: number[]; center: number[]; triangles: number }[];
+  image?: { format: string; width: number; height: number; alpha: boolean; power_of_two: boolean };
+  audio?: {
+    format: string;
+    duration: number;
+    sample_rate: number;
+    channels: number;
+    bit_depth: number | null;
+    bitrate: number | null;
+    peak_db: number | null;
+    leading_silence: number | null;
+  };
   attributes: string[];
   extensions: string[];
   file_bytes: number;
@@ -57,6 +69,7 @@ export type AssetVersion = {
   original_bytes: number;
   sha256: string;
   note: string | null;
+  origin?: string | null;
   glb_bytes: number | null;
   stats: AssetStats | null;
   validation: { errors: number; warnings: number; infos: number; messages: { code: string; message: string; severity: number }[] } | null;
@@ -88,6 +101,14 @@ export type Asset = {
   thumbnail_url: string | null;
   processing: boolean;
   score: number | null;
+  owner_id?: string | null;
+  stage?: number;
+  stage_owners?: Record<string, string>;
+  in_game_build_id?: string | null;
+  arena_at?: string | null;
+  /** Personas distintas que esperan a este asset (prioridad). */
+  unblocks?: number;
+  blocks?: string[];
 };
 /** Ángulo de cámara (y, si había animación, fotograma) al que apunta un comentario de revisión. */
 export type Anchor = {
@@ -96,6 +117,39 @@ export type Anchor = {
   time?: number;
   platform?: Platform | null;
   lod?: number;
+  /** Punto del modelo (en sus coordenadas) donde va la marca ① ②. */
+  point?: number[];
+};
+/** Objetivo medible de una revisión: «la hoja +20 % de largo». */
+export type Goal = { part?: string | null; metric: "length" | "width" | "height" | "depth"; change: number };
+export type GoalResult = {
+  review_id: string;
+  part: string | null;
+  metric: Goal["metric"];
+  requested: number;
+  measured: number | null;
+  met: boolean | null;
+  from_version: number;
+  to_version: number | null;
+  before: number | null;
+  after: number | null;
+  body: string | null;
+  author_name: string | null;
+};
+export type Person = { id: string; name: string; avatar: string | null };
+export type Pipeline = {
+  stages: { index: number; name: string; state: "done" | "current" | "next"; owner: Person | null }[];
+  current: number;
+  responsible: Person | null;
+};
+export type AssetRef = { slug: string; name: string; kind: AssetKind; review_status: ReviewStatus };
+export type SetTotals = Record<Platform, { triangles: number; limit: number; status: Light }>;
+export type AssetSet = {
+  id: string;
+  name: string;
+  game_id: string | null;
+  members: { slug: string; name: string; kind: AssetKind; triangles: number; thumbnail_url: string | null }[];
+  totals: SetTotals;
 };
 export type Review = {
   id: string;
@@ -106,12 +160,24 @@ export type Review = {
   from_status: ReviewStatus | null;
   to_status: ReviewStatus | null;
   anchor: Anchor | null;
+  goal?: Goal | null;
   created_at: string;
 };
-export type AssetDetail = Asset & { versions: AssetVersion[]; reviews: Review[] };
+export type AssetDetail = Asset & {
+  versions: AssetVersion[];
+  reviews: Review[];
+  goals?: GoalResult[];
+  pipeline?: Pipeline;
+  dependencies?: { blocks: AssetRef[]; blocked_by: AssetRef[] };
+  sets?: AssetSet[];
+  in_game_build?: { id: string; number: number; platform: string; version: string | null } | null;
+};
 export type AssetPage = { items: Asset[]; next_cursor: string | null; total: number };
+export type AssetGroup = "models" | "texture" | "animation" | "audio" | "ui";
 export type AssetFilters = {
   kind?: AssetKind;
+  group?: AssetGroup;
+  sort?: "recent" | "priority";
   status?: ReviewStatus;
   red?: Platform;
   game_id?: string;
@@ -125,12 +191,17 @@ export const KINDS: Record<AssetKind, string> = {
   environment: "Escenario",
   vehicle: "Vehículo",
   weapon: "Arma",
+  animation: "Animación",
+  texture: "Textura",
+  ui: "Interfaz",
+  audio: "Sonido",
 };
 export const REVIEW: Record<ReviewStatus, string> = {
-  wip: "En curso",
+  wip: "En progreso",
   review: "En revisión",
   approved: "Aprobado",
   changes_requested: "Cambios pedidos",
+  in_game: "En el juego",
 };
 export const LIGHT: Record<Light, string> = { green: "Cabe", amber: "Al límite", red: "Se pasa" };
 

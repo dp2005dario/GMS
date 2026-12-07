@@ -75,7 +75,8 @@ async def _claim(maker) -> dict | None:
                         ORDER BY uploaded_at NULLS FIRST, created_at
                         LIMIT 1 FOR UPDATE SKIP LOCKED
                     )
-                    RETURNING id, studio_id, asset_id, number, attempts, original_key, source_format, sha256
+                    RETURNING id, studio_id, asset_id, number, attempts, original_key, source_format, sha256,
+                        process_options
                     """
                 )
             )
@@ -217,7 +218,7 @@ async def _save(maker, job: dict, result: dict, image_vector: list[float] | None
             data={
                 "name": asset.name,
                 "number": version.number,
-                "triangles": result["stats"]["triangles"],
+                "triangles": result["stats"].get("triangles", 0),
                 "platforms": summary,
                 "optimized": sorted(v["platform"] for v in result["variants"]),
             },
@@ -266,6 +267,7 @@ async def process_one(engine: Engine, storage: Storage, embedder: Embedder | Non
                     "budgets": job["budgets"],
                     "output_prefix": posixpath.dirname(job["original_key"]),
                 }
+                | ({"options": job["process_options"]} if job.get("process_options") else {})
             )
         except EngineInputError as exc:
             await _fail(maker, job, str(exc))
@@ -286,7 +288,8 @@ async def process_one(engine: Engine, storage: Storage, embedder: Embedder | Non
             with tracing.tracer.start_as_current_span("clip"):
                 try:
                     thumbnail = await anyio.to_thread.run_sync(storage.get_object, result["thumbnail_key"])
-                    if thumbnail:
+                    # La miniatura de un audio es su onda: todas se parecen y no dice qué suena
+                    if thumbnail and job["asset"]["kind"] != "audio":
                         image_vector = await anyio.to_thread.run_sync(embedder.image, thumbnail)
                     a = job["asset"]
                     phrase = museum.search_text(a["name"], a["kind"], a["tags"], a["description"])
@@ -295,7 +298,7 @@ async def process_one(engine: Engine, storage: Storage, embedder: Embedder | Non
                     log.warning("CLIP falló con el asset %s: %s", job["asset_id"], exc)
                     trace.get_current_span().record_exception(exc)
         await _save(maker, job, result, image_vector, text_vector)
-        span.set_attribute("gms.asset.triangles", result["stats"]["triangles"])
+        span.set_attribute("gms.asset.triangles", result["stats"].get("triangles", 0))
         span.set_attribute("gms.asset.variants", len(result["variants"]))
     log.info("Asset %s v%s procesado", job["asset"]["slug"], job["number"])
     return True

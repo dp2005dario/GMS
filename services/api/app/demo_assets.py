@@ -7,6 +7,13 @@ Los archivos salen de `apps/web/public/assets` (montado en la API como `DEMO_ASS
 - Capitán de los Tercios (Meshy, CC BY 4.0): v1 sin esqueleto → v2 con esqueleto y animaciones, el MISMO asset.
 - MAD A14 (carmodifier, CC BY-NC 4.0) y Thornwarden (Atahan Danaci, CC BY 4.0): los modelos pesados. No están
   en git (`scripts/assets-demo.sh` los descarga); si faltan, la demo sigue sin ellos.
+- Contenido propio (CC0, `apps/web/public/assets/demo`, lo generan `render/museo/espada.py` y `sonidos.py`): la
+  Espada rúnica v1 → v3 (la de la pantalla 7: «la hoja un 20 % más larga» y la v3 lo cumple), la textura de sus runas,
+  un icono de interfaz y dos sonidos (uno con fallos a propósito para que la revisión automática los señale).
+
+Además de las versiones y las revisiones, la siembra deja la cadena de entrega (fase y responsables), las
+dependencias («la espada bloquea la animación de ataque»), un conjunto con su presupuesto combinado y un asset
+«En el juego», ligado a la última build de su juego.
 
 La siembra solo deja los originales y las versiones en cola: el worker de IA los procesa con el motor real
 (ficha, miniatura, optimización por plataforma, CLIP), así que tras restablecer la demo el museo se va llenando
@@ -23,12 +30,24 @@ from pathlib import Path
 from uuid import UUID
 
 import anyio
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import assets as museum
 from app import audit
 from app.config import settings
 from app.ids import uuid7
-from app.models import Asset, AssetReview, AssetVersion, User
+from app.models import (
+    DEFAULT_STAGES,
+    Asset,
+    AssetDependency,
+    AssetReview,
+    AssetSet,
+    AssetSetMember,
+    AssetVersion,
+    Build,
+    User,
+)
 
 log = logging.getLogger("gms.demo.assets")
 
@@ -51,6 +70,18 @@ THORNWARDEN = (
     "6 · Atahan Danaci",
     "https://sketchfab.com/3d-models/thornwarden-the-armored-grove-63be3d4c4d104bdf8fc45462cce8d2ce",
 )
+GMS_OWN = (
+    "CC0",
+    "Estudio Cronos (hecho con Blender para GMS)",
+    "https://github.com/dp2005dario/GMS/tree/main/render/museo",
+)
+
+CONTENT_TYPES = {
+    "glb": "model/gltf-binary",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "wav": "audio/wav",
+}
 
 
 @dataclass(frozen=True)
@@ -62,6 +93,8 @@ class Review:
     to_status: str | None = None
     body: str | None = None
     anchor: dict | None = None
+    # Objetivo medible: {"part": "Hoja", "metric": "length", "change": 0.2}
+    goal: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -81,6 +114,36 @@ class DemoAsset:
     # Duplicado a propósito: mismo modelo con el JSON retocado (otro sha256, mismo aspecto)
     retouched: bool = False
     big: bool = field(default=False)
+    # Cadena de entrega: fase actual (None = la última si está aprobado; si no, la de entrada según el tipo) y quién
+    # lleva cada fase (índice → email)
+    stage: int | None = None
+    owners: tuple[tuple[int, str], ...] = ()
+    origin: str | None = None
+    # Slugs de los assets que esperan a este
+    blocks: tuple[str, ...] = ()
+    # «En el juego»: va en la última build subida de su juego
+    in_game: bool = False
+    # Animaciones que se conservan (las demás se quitan): para sacar un clip de un personaje con muchos
+    keep_animations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DemoSet:
+    name: str
+    game: str
+    members: tuple[str, ...]
+    max_triangles: dict
+
+
+SETS = (
+    # El guerrero de la cripta con su escudo y la espada rúnica: lo que se ve a la vez en pantalla
+    DemoSet(
+        "Guerrero + escudo + espada",
+        "cripta-cronos",
+        ("caballero", "escudo-pequeno", "espada-runica"),
+        {"switch": 45_000},
+    ),
+)
 
 
 def _cam(position, target=(0, 1, 0), **extra) -> dict:
@@ -113,6 +176,7 @@ CATALOG: tuple[DemoAsset, ...] = (
         ("héroe", "jugador", "armadura", "espada"),
         description="El héroe de Cripta Cronos. Con esqueleto y 10 animaciones.",
         reviews=(*APPROVED[:1], Review("lucia@demo.gms", 1, "approved", "Perfecto para todas las plataformas.")),
+        in_game=True,
     ),
     _dungeon(
         "Skeleton_Warrior",
@@ -284,6 +348,8 @@ CATALOG: tuple[DemoAsset, ...] = (
             ),
         ),
         big=True,
+        stage=4,
+        owners=((3, "sara@demo.gms"), (4, "jorge@demo.gms")),
     ),
     DemoAsset(
         "mad-a14",
@@ -328,6 +394,128 @@ CATALOG: tuple[DemoAsset, ...] = (
             ),
         ),
         big=True,
+    ),
+    # --- Espada rúnica (pantalla 7): v1 → v2 → v3, la hoja +21 % cuando se pidió +20 % ---
+    DemoAsset(
+        "espada-runica",
+        "Espada rúnica",
+        "weapon",
+        ("demo/espada-runica-v1.glb", "demo/espada-runica-v2.glb", "demo/espada-runica-v3.glb"),
+        GMS_OWN,
+        "cripta-cronos",
+        ("espada", "runas", "héroe", "brillo", "azul"),
+        "La espada del héroe: se ve a pantalla completa en los remates, por eso lleva textura 4K.",
+        notes=(
+            "Primera versión, exportada desde Blender",
+            "Gema en la guarda y runas más vivas",
+            "Hoja un 21 % más larga y el brillo más suave",
+        ),
+        reviews=(
+            Review("rafa@demo.gms", 1, "review", "Lista para revisar."),
+            Review(
+                "lucia@demo.gms",
+                2,
+                "changes_requested",
+                "La hoja tiene que ser un 20 % más larga",
+                _cam((0.55, 0.95, 0.9), (0, 0.8, 0), point=[0.0, 0.95, 0.012]),
+                goal={"part": "Hoja", "metric": "length", "change": 0.2},
+            ),
+            Review(
+                "rafa@demo.gms",
+                2,
+                None,
+                "El brillo es muy intenso en móviles",
+                _cam((-0.45, 0.32, 0.6), (0, 0.27, 0), point=[0.0, 0.27, -0.03]),
+            ),
+            Review("rafa@demo.gms", 3, "review", "Hoja alargada (+21 %) y el brillo rebajado."),
+        ),
+        stage=1,
+        owners=((1, "marcos@demo.gms"), (2, "noelia@demo.gms"), (3, "sara@demo.gms"), (4, "jorge@demo.gms")),
+        origin="blender",
+        blocks=("animacion-de-ataque", "icono-de-habilidad"),
+    ),
+    DemoAsset(
+        "animacion-de-ataque",
+        "Animación de ataque",
+        "animation",
+        ("dungeon/Knight.glb",),
+        KAYKIT_ADVENTURERS,
+        "cripta-cronos",
+        ("ataque", "espada", "combate", "héroe"),
+        "Los tres golpes con una mano del héroe. Espera a la espada definitiva para ajustar el agarre.",
+        uploader="sara@demo.gms",
+        notes=("Tajo, corte diagonal y corte horizontal",),
+        reviews=(Review("sara@demo.gms", 1, "review", "Los tres golpes, a 30 fps."),),
+        stage=3,
+        owners=((3, "sara@demo.gms"),),
+        origin="cli",
+        blocks=("capitan-de-los-tercios",),
+        keep_animations=("1H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Slice_Horizontal"),
+    ),
+    DemoAsset(
+        "runas-de-la-hoja",
+        "Runas de la hoja",
+        "texture",
+        ("demo/runas-de-la-hoja.jpg",),
+        GMS_OWN,
+        "cripta-cronos",
+        ("runas", "textura", "espada", "4K"),
+        "La textura de la Espada rúnica por separado, para reutilizarla en otras armas.",
+        uploader="noelia@demo.gms",
+        reviews=(Review("noelia@demo.gms", 1, "review"),),
+        stage=2,
+        owners=((2, "noelia@demo.gms"),),
+        origin="blender",
+    ),
+    DemoAsset(
+        "icono-de-habilidad",
+        "Icono de habilidad",
+        "ui",
+        ("demo/icono-de-habilidad.png",),
+        GMS_OWN,
+        "cripta-cronos",
+        ("icono", "habilidad", "runa", "interfaz"),
+        "Icono del golpe rúnico en la barra de habilidades.",
+        uploader="noelia@demo.gms",
+        reviews=(Review("noelia@demo.gms", 1, "review"),),
+        stage=0,
+        owners=((0, "noelia@demo.gms"),),
+        origin="web",
+    ),
+    DemoAsset(
+        "golpe-de-espada",
+        "Golpe de espada",
+        "audio",
+        ("demo/golpe-de-espada.wav",),
+        GMS_OWN,
+        "cripta-cronos",
+        ("sonido", "espada", "golpe", "metal"),
+        "Silbido y choque metálico del golpe rúnico.",
+        uploader="marcos@demo.gms",
+        reviews=APPROVED,
+        origin="cli",
+    ),
+    DemoAsset(
+        "ambiente-de-la-cripta",
+        "Ambiente de la cripta",
+        "audio",
+        ("demo/ambiente-de-la-cripta.wav",),
+        GMS_OWN,
+        "cripta-cronos",
+        ("sonido", "ambiente", "cripta", "bucle"),
+        "Bucle de ambiente: viento, gotas y un zumbido grave.",
+        uploader="marcos@demo.gms",
+        notes=("Exportado a 22 kHz por error",),
+        reviews=(
+            Review("marcos@demo.gms", 1, "review"),
+            Review(
+                "lucia@demo.gms",
+                1,
+                "changes_requested",
+                "Exporta a 48 kHz y quita el silencio del principio: el bucle se nota.",
+            ),
+        ),
+        origin="cli",
     ),
 )
 
@@ -408,9 +596,24 @@ def retouch(glb: bytes, note: str) -> bytes:
     return _pack_glb(document, binary)
 
 
+def keep_animations(glb: bytes, names: tuple[str, ...]) -> bytes:
+    """Deja solo estas animaciones (los datos de las demás quedan en el buffer sin usar: el motor los limpia)."""
+    document, binary = _split_glb(glb)
+    document["animations"] = [a for a in document.get("animations", []) if a.get("name") in names]
+    return _pack_glb(document, binary)
+
+
+def file_format(entry: DemoAsset, version: int) -> str:
+    return Path(entry.files[version]).suffix.lstrip(".").lower()
+
+
 def load(entry: DemoAsset, version: int) -> bytes:
     path = assets_dir() / entry.files[version]
+    if file_format(entry, version) != "glb":
+        return path.read_bytes()
     content = embed_external_images(path.read_bytes(), path.parent)
+    if entry.keep_animations:
+        content = keep_animations(content, entry.keep_animations)
     return retouch(content, "reexportado") if entry.retouched else content
 
 
@@ -430,6 +633,7 @@ async def seed(
     # El reloj avanza con cada archivo y cada revisión: arranca lo bastante atrás para que nada quede en el futuro
     span = step * sum(len(a.files) for a in entries) + review_step * sum(len(a.reviews) for a in entries)
     clock = now - span - timedelta(minutes=30)
+    created: dict[str, Asset] = {}
     for entry in entries:
         uploader = people[entry.uploader]
         license_, author, source = entry.credits
@@ -452,15 +656,19 @@ async def seed(
             owner_id=uploader.id,
             created_at=clock,
             updated_at=clock,
+            stage=museum.initial_stage(entry.kind, list(DEFAULT_STAGES)) if entry.stage is None else entry.stage,
+            stage_owners={str(i): str(people[email].id) for i, email in entry.owners},
         )
         session.add(asset)
         await session.flush()
+        created[entry.slug] = asset
         for index, filename in enumerate(entry.files):
             content = load(entry, index)
             number = index + 1
             version_id = uuid7()
-            key = f"studios/{studio_id}/assets/{asset.id}/v{number}-{version_id}/original.glb"
-            await anyio.to_thread.run_sync(storage.put_object, key, content, "model/gltf-binary")
+            fmt = file_format(entry, index)
+            key = f"studios/{studio_id}/assets/{asset.id}/v{number}-{version_id}/original.{fmt}"
+            await anyio.to_thread.run_sync(storage.put_object, key, content, CONTENT_TYPES[fmt])
             sha256 = hashlib.sha256(content).hexdigest()
             clock += step
             session.add(
@@ -470,7 +678,8 @@ async def seed(
                     asset_id=asset.id,
                     number=number,
                     status="pending",
-                    source_format="glb",
+                    source_format=fmt,
+                    origin=entry.origin,
                     filename=Path(filename).name,
                     original_key=key,
                     original_bytes=len(content),
@@ -511,6 +720,7 @@ async def seed(
                     from_status=previous if changed else None,
                     to_status=review.to_status if changed else None,
                     anchor=review.anchor,
+                    goal=review.goal,
                     created_at=clock,
                 )
             )
@@ -525,5 +735,55 @@ async def seed(
                 data={"name": entry.name, "version": review.version}
                 | ({"from": previous, "to": review.to_status} if changed else {}),
             )
+        if asset.review_status == "approved" and entry.stage is None:
+            asset.stage = len(DEFAULT_STAGES) - 1
+        if entry.in_game and asset.game_id:
+            build = await session.scalar(
+                select(Build)
+                .where(Build.game_id == asset.game_id, Build.status == "uploaded")
+                .order_by(Build.number.desc())
+                .limit(1)
+            )
+            if build is not None:
+                asset.review_status, asset.in_game_build_id = "in_game", build.id
         asset.updated_at = clock
+    await _seed_links(session, studio_id, games, people, created, entries)
     return len(entries)
+
+
+async def _seed_links(
+    session: AsyncSession,
+    studio_id: UUID,
+    games: dict[str, UUID],
+    people: dict[str, User],
+    created: dict[str, Asset],
+    entries: list[DemoAsset],
+) -> None:
+    """Dependencias y conjuntos (solo con los assets que sí se sembraron)."""
+    for entry in entries:
+        for other in entry.blocks:
+            if other in created:
+                session.add(
+                    AssetDependency(
+                        studio_id=studio_id,
+                        asset_id=created[entry.slug].id,
+                        blocks_id=created[other].id,
+                        created_by=people[entry.uploader].id,
+                    )
+                )
+    for item in SETS:
+        members = [created[m] for m in item.members if m in created]
+        if len(members) < 2:
+            continue
+        demo_set = AssetSet(
+            studio_id=studio_id,
+            game_id=games.get(item.game),
+            name=item.name,
+            max_triangles=item.max_triangles,
+            created_by=people["rafa@demo.gms"].id,
+        )
+        session.add(demo_set)
+        await session.flush()
+        for asset in members:
+            session.add(AssetSetMember(studio_id=studio_id, set_id=demo_set.id, asset_id=asset.id))
+    await session.flush()

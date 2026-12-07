@@ -1,4 +1,6 @@
-"""Correo de la API (invitaciones al equipo). El mismo SMTP que Keycloak: Mailpit en local, uno gratuito en producción.
+"""Correo de la API: invitaciones al equipo y avisos de la cadena de entrega del museo.
+
+El mismo SMTP que Keycloak: Mailpit en local, uno gratuito en producción.
 
 Sin `GMS_SMTP_HOST` no se envía nada: la invitación se comparte con su enlace, como siempre.
 """
@@ -59,6 +61,35 @@ def invitation_message(
 <span style="color:#C3C9D6;word-break:break-all">{e(url)}</span></td></tr>
 <tr><td style="padding-top:20px;color:#A7AFBF;font-size:12px">Si no esperabas este correo, ignóralo.</td></tr>
 </table></td></tr></table></body></html>""",
+        subtype="html",
+    )
+    return msg
+
+
+def stage_message(*, to: str, studio: str, asset: str, done: str, stage: str, by: str, url: str) -> EmailMessage:
+    """Aviso de la cadena de entrega: «Espada rúnica: Modelado aprobado, te toca Texturas»."""
+    msg = EmailMessage()
+    msg["Subject"] = f"{asset}: te toca «{stage}»"
+    msg["From"] = settings.smtp_from
+    msg["To"] = to
+    msg.set_content(
+        f"{by} aprobó «{done}» de {asset} en {studio}.\n"
+        f"La siguiente fase es «{stage}» y la llevas tú.\n\nÁbrelo en GMS: {url}\n"
+    )
+    e = html.escape
+    msg.add_alternative(
+        f"""<!DOCTYPE html><html lang="es"><body style="margin:0;background:#0A0C11;font-family:Inter,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0A0C11;padding:32px 0">
+<tr><td align="center"><table role="presentation" width="520" cellpadding="0" cellspacing="0"
+ style="background:#12151D;border:1px solid #262B38;border-radius:16px;padding:32px">
+<tr><td style="color:#ECEEF3;font-size:13px;letter-spacing:.08em;text-transform:uppercase">GMS · {e(studio)}</td></tr>
+<tr><td style="padding:16px 0 8px;color:#ECEEF3;font-size:20px;font-weight:600">
+{e(asset)}: te toca «{e(stage)}»</td></tr>
+<tr><td><p style="margin:0 0 8px;color:#C3C9D6;font-size:15px">{e(by)} aprobó «{e(done)}». La siguiente fase la
+ llevas tú.</p></td></tr>
+<tr><td style="padding:20px 0"><a href="{e(url)}" style="display:inline-block;background:#6A58F0;color:#FFFFFF;
+ font-size:14px;font-weight:600;text-decoration:none;padding:12px 20px;border-radius:10px">Abrir el museo</a>
+</td></tr></table></td></tr></table></body></html>""",
         subtype="html",
     )
     return msg

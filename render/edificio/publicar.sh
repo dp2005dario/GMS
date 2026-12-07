@@ -39,8 +39,12 @@ for d in "$ORIGEN"/planos/*/; do
   video "$d" "$DESTINO/plano-$i" 32 22
   ff -i "$d/0001.png" -c:v libwebp -quality 85 "$DESTINO/plano-$i.webp"
 done
-# Manifiesto de la Release (scripts/escenas.sh comprueba cada descarga con su sha256)
-( echo "# sha256 y ruta de los vídeos del edificio (Release escenas-v1). Lo escribe render/edificio/publicar.sh"
-  for f in "$DESTINO"/*.webm "$DESTINO"/*.mp4; do sha256sum "$f" | sed 's/ \*/  /'; done  # (en Windows marca la ruta con «*»)
-) > scripts/escenas.sha256
+# Manifiesto de la Release (scripts/escenas.sh comprueba cada descarga con su sha256): se conservan las líneas de
+# las otras escenas (el museo) y se rehacen las del edificio. En Windows sha256sum marca la ruta con «*».
+manifiesto="scripts/escenas.sha256"
+{
+  grep -v "escenas/edificio/" "$manifiesto"
+  for f in "$DESTINO"/*.webm "$DESTINO"/*.mp4; do sha256sum "$f" | sed 's/ \*/  /'; done
+} > "$manifiesto.nuevo"
+mv "$manifiesto.nuevo" "$manifiesto"
 du -sh "$DESTINO" "$DESTINO"/*.webm "$DESTINO"/*.mp4 2>/dev/null || true

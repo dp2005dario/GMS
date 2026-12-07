@@ -19,10 +19,11 @@ import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3
 import { context } from "@opentelemetry/api";
 
 import { Budget, PLATFORMS, Platform } from "./budget.js";
-import { Kind } from "./checks.js";
-import { InputError, SourceFormat } from "./convert.js";
+import { Kind, KINDS } from "./checks.js";
+import { InputError } from "./convert.js";
+import { AUDIO_FORMATS, IMAGE_FORMATS } from "./media.js";
 import { hasKtx, Variant } from "./optimize.js";
-import { processAsset } from "./pipeline.js";
+import { AnyFormat, processAsset, ProcessOptions } from "./pipeline.js";
 import { contextFrom, inSpan, setupTracing } from "./tracing.js";
 
 export interface Storage {
@@ -57,8 +58,7 @@ export class S3Storage implements Storage {
   }
 }
 
-const KINDS: Kind[] = ["character", "prop", "environment", "vehicle", "weapon"];
-const FORMATS: SourceFormat[] = ["glb", "gltf", "fbx"];
+const FORMATS: AnyFormat[] = ["glb", "gltf", "fbx", ...IMAGE_FORMATS, ...AUDIO_FORMATS];
 const BUDGET_FIELDS: (keyof Budget)[] = [
   "max_triangles",
   "max_vertices",
@@ -71,10 +71,30 @@ const BUDGET_FIELDS: (keyof Budget)[] = [
 
 export interface ProcessRequest {
   original_key: string;
-  source_format: SourceFormat;
+  source_format: AnyFormat;
   kind: Kind;
   budgets: Partial<Record<Platform, Budget>>;
   output_prefix: string;
+  options?: ProcessOptions;
+}
+
+function parseOptions(value: unknown): ProcessOptions | undefined {
+  if (value === undefined || value === null) return undefined;
+  const o = value as Record<string, unknown>;
+  if (typeof o !== "object") throw new BadRequest("«options» no válido");
+  const flag = (name: string) => {
+    if (o[name] === undefined) return true;
+    if (typeof o[name] !== "boolean") throw new BadRequest(`«options.${name}» debe ser true o false`);
+    return o[name] as boolean;
+  };
+  let platforms: Platform[] | null = null;
+  if (o.platforms !== undefined && o.platforms !== null) {
+    if (!Array.isArray(o.platforms) || o.platforms.some((p) => !PLATFORMS.includes(p as Platform))) {
+      throw new BadRequest("«options.platforms» no válido");
+    }
+    platforms = o.platforms as Platform[];
+  }
+  return { textures: flag("textures"), lods: flag("lods"), compress: flag("compress"), platforms };
 }
 
 class BadRequest extends Error {}
@@ -85,7 +105,7 @@ export function parseRequest(body: unknown): ProcessRequest {
   for (const field of ["original_key", "output_prefix"] as const) {
     if (typeof b[field] !== "string" || !(b[field] as string).length) throw new BadRequest(`Falta «${field}»`);
   }
-  if (!FORMATS.includes(b.source_format as SourceFormat)) throw new BadRequest("«source_format» no válido");
+  if (!FORMATS.includes(b.source_format as AnyFormat)) throw new BadRequest("«source_format» no válido");
   if (!KINDS.includes(b.kind as Kind)) throw new BadRequest("«kind» no válido");
   const budgets: Partial<Record<Platform, Budget>> = {};
   for (const [platform, value] of Object.entries((b.budgets as object) ?? {})) {
@@ -100,10 +120,11 @@ export function parseRequest(body: unknown): ProcessRequest {
   }
   return {
     original_key: b.original_key as string,
-    source_format: b.source_format as SourceFormat,
+    source_format: b.source_format as AnyFormat,
     kind: b.kind as Kind,
     budgets,
     output_prefix: (b.output_prefix as string).replace(/\/+$/, ""),
+    options: parseOptions(b.options),
   };
 }
 
@@ -119,6 +140,7 @@ export async function handleProcess(request: ProcessRequest, storage: Storage) {
         format: request.source_format,
         kind: request.kind,
         budgets: request.budgets,
+        options: request.options,
         onStep: (name) => span.addEvent(name),
       });
       span.setAttribute("gms.asset.triangles", r.stats.triangles);
@@ -145,8 +167,8 @@ export async function handleProcess(request: ProcessRequest, storage: Storage) {
         const dir = `${prefix}/variants/${platform}`;
         const lods = [];
         for (const lod of variant.lods) {
-          const key = `${dir}/lod${lod.level}.glb`;
-          await storage.put(key, lod.glb, "model/gltf-binary");
+          const key = `${dir}/lod${lod.level}.${variant.ext ?? "glb"}`;
+          await storage.put(key, lod.glb, variant.contentType ?? "model/gltf-binary");
           lods.push({ level: lod.level, key, bytes: lod.glb.byteLength, triangles: lod.triangles, vertices: lod.vertices });
         }
         await storage.put(`${dir}/thumbnail.webp`, variant.thumbnail, "image/webp");

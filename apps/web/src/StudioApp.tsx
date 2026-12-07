@@ -14,7 +14,7 @@ import { GameView, type GameTab } from "./components/GameView";
 import { Splash } from "./components/Splash";
 import { TeamPage } from "./components/TeamPage";
 import { LiveOpsPanel } from "./components/LiveOpsPanel";
-import { AssetsPanel } from "./components/AssetsPanel";
+import MuseumScreen from "./components/museo/MuseumScreen";
 import { DeploysPanel } from "./components/DeploysPanel";
 import { QaPanel } from "./components/QaPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
@@ -55,11 +55,6 @@ function Studio() {
   const selectedReport = search.get("report") ? Number(search.get("report")) : null;
   const selectReport = useCallback(
     (n: number | null) => setSearch(n === null ? {} : { report: String(n) }, { replace: true }),
-    [setSearch],
-  );
-  const selectedAsset = search.get("asset");
-  const selectAsset = useCallback(
-    (slug: string | null) => setSearch(slug === null ? {} : { asset: slug }),
     [setSearch],
   );
   const [assetsVersion, setAssetsVersion] = useState(0);
@@ -210,6 +205,10 @@ function Studio() {
       if (event.type === "asset.processed") announce("growing", `«${a.name}» v${a.number} procesado`);
       if (event.type === "asset.processing_failed") announce("problem", `No se pudo procesar «${a.name}»`);
       if (event.type === "asset.duplicate_suspected") announce("info", `«${a.name}» se parece mucho a «${a.like}»`);
+      if (event.type === "asset.stage_advanced") {
+        const st = event.payload as { name?: string; stage?: string; owner_name?: string | null };
+        announce("growing", `«${st.name}» pasa a ${st.stage}${st.owner_name ? `: le toca a ${st.owner_name}` : ""}`);
+      }
     }
     if (event.resource_type === "bug_report") {
       setReportsVersion((v) => v + 1);
@@ -300,14 +299,7 @@ function Studio() {
         ) : tab === "deploys" ? (
           <DeploysPanel studio={studio} game={game} env={env} refreshKey={deploysVersion} notify={push} />
         ) : tab === "assets" ? (
-          <AssetsPanel
-            studio={studio}
-            game={game}
-            refreshKey={assetsVersion}
-            selected={selectedAsset}
-            onSelect={selectAsset}
-            notify={push}
-          />
+          <MuseumScreen studio={studio} game={game} refreshKey={assetsVersion} notify={push} />
         ) : tab === "telemetry" ? (
           <TelemetryPanel studio={studio} game={game} env={env} />
         ) : tab === "qa" ? (

@@ -65,6 +65,13 @@ con un fundido de NLA.
   pies que resbalan y choques con los muebles, fotograma a fotograma y al cerrar el bucle).
 - Sin un render antes, la matriz de la cámara no está evaluada: `view_layer.update()` antes de proyectar anclas.
 
-## Estado (7 dic 2026)
-- `edificio/`: escena, gente, capas y publicación hechos. Pendiente del «ASENTADO» de Darío (pantalla 9).
-- Siguientes escenas con esta técnica: fondo del museo (7) y portada (10).
+- **Nada del estudio en un render** (regla de Darío, 8 dic 2026): ni assets, ni nombres, ni personajes, ni colores de
+  estado. Huecos vacíos y luces neutras; la web pone encima lo de cada estudio. En el museo, los pedestales laterales
+  salen vacíos con el aro neutro y `anclas.json` da su punto 3D (`side[].world`) para que la web apoye ahí el asset.
+
+## Estado (8 dic 2026)
+- `edificio/`: asentado (pantalla 9).
+- `museo/`: sala, capas (póster, vídeo, máscara de aros y halos, anclas) y publicación (`publicar.sh`, con los HDRI de
+  «Ajustes de iluminación»). `espada.py` y `sonidos.py` generan contenido de la DEMO (se sube por la API como
+  cualquier estudio), no el fondo. Pendiente del «ASENTADO» (pantalla 7).
+- Siguiente escena con esta técnica: portada (10).

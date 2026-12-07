@@ -100,6 +100,23 @@ def test_demo_museum_is_seeded_with_reviews_versions_and_a_duplicate(client, dem
     assert car["review_status"] == "approved" and car["license"] == "CC BY-NC 4.0"
     assert client.get(f"{base}/esqueleto-mago", headers=headers).json()["review_status"] == "changes_requested"
 
+    # Pantalla 7: la espada rúnica, con su objetivo medible, su cadena, sus bloqueos, su conjunto y su origen
+    sword = client.get(f"{base}/espada-runica", headers=headers).json()
+    assert [v["number"] for v in sword["versions"]] == [3, 2, 1]
+    assert {v["origin"] for v in sword["versions"]} == {"blender"} and sword["review_status"] == "review"
+    (goal,) = sword["goals"]
+    assert goal["part"] == "Hoja" and goal["requested"] == 0.2 and goal["author_name"] == "Lucía Ortega"
+    assert sword["pipeline"]["current"] == 1 and sword["pipeline"]["responsible"]["name"] == "Marcos Vidal"
+    assert [d["name"] for d in sword["dependencies"]["blocks"]] == ["Animación de ataque", "Icono de habilidad"]
+    assert [s["name"] for s in sword["sets"]] == ["Guerrero + escudo + espada"]
+    ranked = client.get(base, params={"sort": "priority", "group": "models"}, headers=headers).json()["items"]
+    assert ranked[0]["slug"] == "espada-runica" and ranked[0]["unblocks"] == 3
+    knight = client.get(f"{base}/caballero", headers=headers).json()
+    assert knight["review_status"] == "in_game" and knight["in_game_build"]["platform"]
+    kinds = {a["slug"]: a["kind"] for a in page["items"]}
+    assert kinds["runas-de-la-hoja"] == "texture" and kinds["icono-de-habilidad"] == "ui"
+    assert kinds["golpe-de-espada"] == "audio" and kinds["animacion-de-ataque"] == "animation"
+
     copy = client.get(f"{base}/barril-de-roble", headers=headers).json()
     original = client.get(f"{base}/barril-grande", headers=headers).json()
     assert copy["versions"][0]["sha256"] != original["versions"][0]["sha256"]

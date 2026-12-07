@@ -7,25 +7,41 @@ import { Document } from "@gltf-transform/core";
 
 import type { Stats } from "./stats.js";
 
-export type Kind = "character" | "prop" | "environment" | "vehicle" | "weapon";
+export type ModelKind = "character" | "prop" | "environment" | "vehicle" | "weapon" | "animation";
+export type Kind = ModelKind | "texture" | "ui" | "audio";
+export const KINDS: Kind[] = ["character", "prop", "environment", "vehicle", "weapon", "animation", "texture", "ui", "audio"];
 
 export interface Check {
-  code: "pivot" | "scale" | "transforms" | "names" | "validation";
+  code:
+    | "pivot"
+    | "scale"
+    | "transforms"
+    | "names"
+    | "validation"
+    | "animation"
+    | "power_of_two"
+    | "alpha"
+    | "format"
+    | "sample_rate"
+    | "clipping"
+    | "silence";
   ok: boolean;
   message: string;
 }
 
 /** Tamaños razonables (lado mayor, en metros) por tipo de asset. */
-const SCALE: Record<Kind, [number, number]> = {
+const SCALE: Record<ModelKind, [number, number]> = {
   character: [0.3, 6],
+  animation: [0.3, 6],
   prop: [0.02, 10],
   environment: [0.5, 2000],
   vehicle: [0.5, 30],
   weapon: [0.05, 4],
 };
 
-const KIND_NAME: Record<Kind, string> = {
+const KIND_NAME: Record<ModelKind, string> = {
   character: "un personaje",
+  animation: "un personaje animado",
   prop: "un objeto",
   environment: "un escenario",
   vehicle: "un vehículo",
@@ -34,8 +50,22 @@ const KIND_NAME: Record<Kind, string> = {
 
 const m = (v: number) => `${v.toLocaleString("es-ES", { maximumFractionDigits: 2 })} m`;
 
-export function runChecks(document: Document, stats: Stats, kind: Kind): Check[] {
+export function runChecks(document: Document, stats: Stats, kind: ModelKind): Check[] {
   const checks: Check[] = [];
+  if (kind === "animation") {
+    const clips = stats.animations;
+    const longest = clips.reduce((max, a) => Math.max(max, a.duration), 0);
+    checks.push({
+      code: "animation",
+      ok: clips.length > 0 && stats.skins > 0,
+      message:
+        clips.length === 0
+          ? "No lleva ninguna animación: exporta con «Animaciones» marcado"
+          : stats.skins === 0
+            ? "Las animaciones no mueven ningún esqueleto (sin skin)"
+            : `${clips.length} ${clips.length === 1 ? "animación" : "animaciones"} («${clips[0].name}»…), la más larga de ${longest.toLocaleString("es-ES")} s, ${stats.bones} huesos`,
+    });
+  }
   const bbox = stats.bbox;
   if (bbox) {
     const [minX, minY, minZ] = bbox.min;

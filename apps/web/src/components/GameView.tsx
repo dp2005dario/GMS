@@ -27,6 +27,9 @@ export function GameView({
   const canManage = can(studio, "games.manage");
   const base = `/${studio.slug}/${game.slug}`;
   const screen = screenFor(tab);
+  // El museo (pantalla 7) ocupa toda la altura, como su imagen asentada: sin cabecera (se cambia de pantalla con la
+  // barra de comandos o «G + letra»)
+  if (tab === "assets") return <section className="panel shell-bare">{children}</section>;
   return (
     <section className="panel">
       <ScreenHeader

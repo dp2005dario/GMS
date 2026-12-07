@@ -1,14 +1,18 @@
-"""Museo de assets: subir modelos 3D, ver su ficha y su presupuesto por plataforma, buscarlos y revisarlos.
+"""Museo de assets: subir modelos, texturas, animaciones, audio e interfaz; su ficha y su presupuesto por plataforma;
+buscarlos, revisarlos, moverlos por la cadena de entrega, sus dependencias y sus conjuntos.
 
 Subida en dos pasos, como las builds: `POST /assets` (o `/assets/{id}/versions`) devuelve una URL firmada;
 el cliente sube el archivo directamente al almacenamiento y llama a `.../complete`. Desde ahí el worker de
 assets lo procesa en segundo plano y avisa con un evento cuando termina (la web se actualiza sola).
 
 Roles: suben y comentan owner, admin, developer y artist; aprueban o piden cambios owner y admin.
+Al aprobar una fase de la cadena de entrega (Concepto → Modelado → …), el asset pasa a la siguiente y se avisa a su
+responsable (evento y correo).
 """
 
 import base64
 import logging
+import posixpath
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -21,34 +25,47 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assets as museum
-from app import audit, avatars
+from app import audit, avatars, mailer
 from app.auth import require, studio_member
 from app.config import settings
 from app.db import get_session
 from app.ids import uuid7
 from app.models import (
     ASSET_KINDS,
+    DEFAULT_STAGES,
     PLATFORMS,
     Asset,
     AssetBudget,
+    AssetDependency,
+    AssetPipeline,
     AssetReview,
+    AssetSet,
+    AssetSetMember,
     AssetVariant,
     AssetVersion,
+    Build,
     Game,
     Membership,
     User,
 )
 from app.permissions import roles_for
 from app.schemas import (
+    FORMATS_BY_KIND,
     AssetBudgetIn,
     AssetCreate,
+    AssetDependencyIn,
     AssetDetail,
     AssetFileIn,
+    AssetInGameIn,
     AssetKind,
     AssetOut,
     AssetPage,
+    AssetPipelineIn,
+    AssetProcessOptions,
     AssetReviewIn,
     AssetReviewOut,
+    AssetSetIn,
+    AssetStageIn,
     AssetUpdate,
     AssetUploadTicket,
     AssetVariantOut,
@@ -123,13 +140,23 @@ async def _sign(storage: Storage | None, key: str | None, filename: str) -> str 
         return None
 
 
-def _source_format(body: AssetFileIn) -> str:
+KIND_FILES = {
+    "texture": ".png, .jpg, .webp o .ktx2",
+    "ui": ".png, .jpg, .webp o .svg",
+    "audio": ".wav, .ogg o .mp3",
+}
+
+
+def _source_format(body: AssetFileIn, kind: str) -> str:
+    allowed = FORMATS_BY_KIND[kind]
     try:
-        return body.source_format
+        fmt = body.source_format
     except ValueError:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Formato no admitido: sube un .glb, .gltf o .fbx"
-        ) from None
+        fmt = None
+    if fmt not in allowed:
+        files = KIND_FILES.get(kind, ".glb, .gltf o .fbx")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Formato no admitido: sube un {files}")
+    return fmt
 
 
 async def _duplicate_of(session: AsyncSession, studio_id: UUID, sha256: str) -> None:
@@ -151,6 +178,26 @@ async def _duplicate_of(session: AsyncSession, studio_id: UUID, sha256: str) -> 
         )
 
 
+MEDIA_TYPES = {
+    "glb": "model/gltf-binary",
+    "gltf": "model/gltf+json",
+    "fbx": "application/octet-stream",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "webp": "image/webp",
+    "ktx2": "image/ktx2",
+    "svg": "image/svg+xml",
+    "wav": "audio/wav",
+    "ogg": "audio/ogg",
+    "mp3": "audio/mpeg",
+}
+
+
+def _ext(key: str) -> str:
+    """Extensión del archivo guardado (el GLB de un modelo; la imagen o el sonido tal cual en los demás)."""
+    return posixpath.splitext(key)[1].lstrip(".").lower() or "glb"
+
+
 def _new_version(asset: Asset, number: int, body: AssetFileIn, fmt: str, user_id: UUID) -> AssetVersion:
     version_id = uuid7()
     key = f"studios/{asset.studio_id}/assets/{asset.id}/v{number}-{version_id}/original.{fmt}"
@@ -166,6 +213,7 @@ def _new_version(asset: Asset, number: int, body: AssetFileIn, fmt: str, user_id
         original_bytes=body.size_bytes,
         sha256=body.sha256,
         note=body.note,
+        origin=body.origin,
         checks=[],
         diff=[],
         similar=[],
@@ -210,7 +258,7 @@ async def register_asset(
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> dict:
-    fmt = _source_format(body)
+    fmt = _source_format(body, body.kind)
     studio_id = membership.studio_id
     if membership.game_ids is not None and body.game_id is None:
         raise HTTPException(
@@ -244,6 +292,8 @@ async def register_asset(
         platform_status={},
         created_by=membership.user_id,
         owner_id=membership.user_id,
+        stage=museum.initial_stage(body.kind, await stages_for(session, studio_id)),
+        stage_owners={},
     )
     # Un pase por juegos no ve los slugs de los demás juegos (RLS): si choca, se prueba con un sufijo
     for attempt in range(5):
@@ -281,9 +331,9 @@ async def register_version(
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> dict:
-    fmt = _source_format(body)
     # Bloquear el asset garantiza números de versión correlativos aunque suban dos a la vez
     asset = await _asset(session, membership.studio_id, asset_ref, lock=True)
+    fmt = _source_format(body, asset.kind)
     await _duplicate_of(session, membership.studio_id, body.sha256)
     number = (await session.scalar(select(func.max(AssetVersion.number)).where(AssetVersion.asset_id == asset.id))) or 0
     version = _new_version(asset, number + 1, body, fmt, membership.user_id)
@@ -342,15 +392,18 @@ async def complete_upload(
 async def reprocess_version(
     asset_ref: str,
     number: int,
+    body: AssetProcessOptions | None = None,
     membership: Membership = Depends(require("assets.upload")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Vuelve a pasar la versión por el pipeline (p. ej. tras cambiar los presupuestos)."""
+    """Vuelve a pasar la versión por el pipeline (p. ej. tras cambiar los presupuestos). Con opciones, es
+    «Generar versión optimizada»: qué pasos aplicar (texturas, LOD, compresión) y para qué plataformas."""
     asset = await _asset(session, membership.studio_id, asset_ref)
     version = await _version(session, asset, number)
     if version.status not in ("ready", "failed"):
         raise HTTPException(status.HTTP_409_CONFLICT, f"La versión está en estado «{version.status}»")
     version.status, version.attempts, version.locked_until, version.error = "pending", 0, None, None
+    version.process_options = body.model_dump() if body else None
     await audit.record(
         session,
         studio_id=asset.studio_id,
@@ -358,7 +411,7 @@ async def reprocess_version(
         action="asset.reprocess_requested",
         resource_type="asset",
         resource_id=asset.id,
-        data={"name": asset.name, "number": number},
+        data={"name": asset.name, "number": number} | ({"options": body.model_dump()} if body else {}),
     )
     return await _version_out(version, [], None)
 
@@ -411,10 +464,33 @@ def _filters(
     return conditions
 
 
+async def _dependency_graph(session: AsyncSession, studio_id: UUID) -> tuple[dict, dict]:
+    """Grafo de bloqueos del estudio y lo mínimo de cada asset implicado (fase, responsables, estado, nombre)."""
+    edges = (
+        await session.execute(
+            select(AssetDependency.asset_id, AssetDependency.blocks_id).where(AssetDependency.studio_id == studio_id)
+        )
+    ).all()
+    if not edges:
+        return {}, {}
+    ids = {a for edge in edges for a in edge}
+    rows = (
+        await session.execute(
+            select(
+                Asset.id, Asset.name, Asset.slug, Asset.stage, Asset.stage_owners, Asset.owner_id, Asset.review_status
+            ).where(Asset.id.in_(ids))
+        )
+    ).all()
+    info = {r.id: dict(r._mapping) for r in rows}
+    return museum.blocked_by_graph(edges), info
+
+
 async def _outs(session: AsyncSession, assets: list[Asset], storage: Storage | None) -> list[dict]:
-    """Assets para listados: con la miniatura de su versión actual y si hay una versión procesándose."""
+    """Assets para listados: con la miniatura de su versión actual, si hay una versión procesándose y su prioridad
+    (a cuántas personas desbloquea)."""
     if not assets:
         return []
+    graph, info = await _dependency_graph(session, assets[0].studio_id)
     ids = [a.id for a in assets]
     thumbs = dict(
         (
@@ -435,8 +511,15 @@ async def _outs(session: AsyncSession, assets: list[Asset], storage: Storage | N
         out = AssetOut.model_validate(asset).model_dump()
         out["thumbnail_url"] = await _sign(storage, thumbs.get(asset.id), f"{asset.slug}.webp")
         out["processing"] = asset.id in busy
+        if graph:
+            out["unblocks"] = museum.unblocks(asset.id, graph, info)
+            out["blocks"] = sorted(info[b]["name"] for b in graph.get(asset.id, ()) if b in info)
         outs.append(out)
     return outs
+
+
+# Orden de «lo que necesita decisión»: en revisión, luego cambios pedidos, en progreso, aprobado y en el juego
+DECISION_ORDER = {"review": 0, "changes_requested": 1, "wip": 2, "approved": 3, "in_game": 4}
 
 
 @router.get("/assets", response_model=AssetPage)
@@ -450,6 +533,14 @@ async def list_assets(
     q: str | None = Query(
         default=None, max_length=100, description="Texto en el nombre, la descripción o las etiquetas"
     ),
+    group: str | None = Query(
+        default=None, pattern="^(models|texture|animation|audio|ui)$", description="Pestaña del museo"
+    ),
+    sort: str = Query(
+        default="recent",
+        pattern="^(recent|priority)$",
+        description="priority: primero lo que necesita decisión y lo que más gente desbloquea (sin cursor)",
+    ),
     cursor: str | None = None,
     limit: int = Query(default=48, ge=1, le=100),
     membership: Membership = Depends(studio_member),
@@ -457,7 +548,22 @@ async def list_assets(
     storage: Storage = Depends(get_storage),
 ) -> dict:
     conditions = _filters(membership.studio_id, kind, review_status, game_id, studio_wide, tag, red, q)
+    if group == "models":
+        conditions.append(Asset.kind.in_(museum.MODEL_KINDS))
+    elif group:
+        conditions.append(Asset.kind == group)
     total = await session.scalar(select(func.count()).select_from(Asset).where(*conditions))
+    if sort == "priority":
+        assets = list(await session.scalars(select(Asset).where(*conditions).limit(200)))
+        items = await _outs(session, assets, storage)
+        items.sort(
+            key=lambda a: (
+                DECISION_ORDER.get(a["review_status"], 9),
+                -a["unblocks"],
+                -a["updated_at"].timestamp(),
+            )
+        )
+        return {"items": items[:limit], "next_cursor": None, "total": total}
     query = select(Asset).where(*conditions)
     if cursor:
         stamp, last_id = _decode_cursor(cursor)
@@ -513,7 +619,7 @@ async def search_assets(
                        )::float / greatest(cardinality(CAST(:words AS text[])), 1) AS score
                 FROM assets a
                 JOIN asset_versions v ON v.asset_id = a.id AND v.number = a.current_version
-                WHERE a.studio_id = :s AND v.image_embedding IS NOT NULL{extra}
+                WHERE a.studio_id = :s AND (v.image_embedding IS NOT NULL OR a.kind = 'audio'){extra}
                 ORDER BY score DESC
                 LIMIT :n
                 """
@@ -566,6 +672,144 @@ async def get_asset(
         )
         for review, name, key in reviews
     ]
+    ready = {v.number: v.stats for v in versions if v.status == "ready" and v.stats}
+    out["goals"] = museum.goals_for(
+        [
+            {"id": r.id, "version_number": r.version_number, "goal": r.goal, "body": r.body, "author_name": name}
+            for r, name, _ in reviews
+        ],
+        ready,
+    )
+    out["pipeline"] = await _pipeline_out(session, asset)
+    out["dependencies"] = await _dependencies_out(session, asset)
+    out["sets"] = await _sets_out(session, membership.studio_id, asset_id=asset.id, storage=storage)
+    if asset.in_game_build_id:
+        build = await session.get(Build, asset.in_game_build_id)
+        if build:
+            out["in_game_build"] = {
+                "id": str(build.id),
+                "number": build.number,
+                "platform": build.platform,
+                "version": build.version,
+            }
+    return out
+
+
+async def stages_for(session: AsyncSession, studio_id: UUID) -> list[str]:
+    row = await session.get(AssetPipeline, studio_id)
+    return list(row.stages) if row else list(DEFAULT_STAGES)
+
+
+async def _people(session: AsyncSession, ids) -> dict:
+    ids = {UUID(str(i)) for i in ids if i}
+    if not ids:
+        return {}
+    users = await session.scalars(select(User).where(User.id.in_(ids)))
+    return {str(u.id): {"id": str(u.id), "name": u.display_name, "avatar": avatars.url(u)} for u in users}
+
+
+async def _pipeline_out(session: AsyncSession, asset: Asset) -> dict:
+    stages = await stages_for(session, asset.studio_id)
+    owners = asset.stage_owners or {}
+    people = await _people(session, [*owners.values(), asset.owner_id])
+    current = min(asset.stage, len(stages) - 1)
+    return {
+        "stages": [
+            {
+                "index": i,
+                "name": name,
+                "state": "done" if i < current else "current" if i == current else "next",
+                "owner": people.get(str(owners.get(str(i)) or "")),
+            }
+            for i, name in enumerate(stages)
+        ],
+        "current": current,
+        # Responsable de la fase actual (o, si no hay, el del asset)
+        "responsible": people.get(str(owners.get(str(current)) or asset.owner_id or "")),
+    }
+
+
+async def _dependencies_out(session: AsyncSession, asset: Asset) -> dict:
+    async def side(column_from, column_to) -> list[dict]:
+        rows = (
+            await session.execute(
+                select(Asset.slug, Asset.name, Asset.kind, Asset.review_status)
+                .join(AssetDependency, column_to == Asset.id)
+                .where(column_from == asset.id)
+                .order_by(Asset.name)
+            )
+        ).all()
+        return [dict(r._mapping) for r in rows]
+
+    return {
+        "blocks": await side(AssetDependency.asset_id, AssetDependency.blocks_id),
+        "blocked_by": await side(AssetDependency.blocks_id, AssetDependency.asset_id),
+    }
+
+
+async def _sets_out(
+    session: AsyncSession,
+    studio_id: UUID,
+    asset_id: UUID | None = None,
+    game_id: UUID | None = None,
+    storage: Storage | None = None,
+) -> list[dict]:
+    """Conjuntos (todos, de un juego o los que incluyen un asset) con la suma de triángulos por plataforma."""
+    query = select(AssetSet).where(AssetSet.studio_id == studio_id).order_by(AssetSet.created_at)
+    if asset_id:
+        query = query.where(AssetSet.id.in_(select(AssetSetMember.set_id).where(AssetSetMember.asset_id == asset_id)))
+    if game_id:
+        query = query.where(AssetSet.game_id == game_id)
+    sets = list(await session.scalars(query))
+    if not sets:
+        return []
+    budgets = await museum.budgets_for(session, studio_id)
+    out = []
+    for item in sets:
+        rows = (
+            await session.execute(
+                select(
+                    Asset.id,
+                    Asset.slug,
+                    Asset.name,
+                    Asset.kind,
+                    AssetVersion.id.label("version_id"),
+                    AssetVersion.stats,
+                    AssetVersion.thumbnail_key,
+                )
+                .join(AssetSetMember, AssetSetMember.asset_id == Asset.id)
+                .outerjoin(
+                    AssetVersion,
+                    (AssetVersion.asset_id == Asset.id) & (AssetVersion.number == Asset.current_version),
+                )
+                .where(AssetSetMember.set_id == item.id)
+                .order_by(Asset.name)
+            )
+        ).all()
+        variants: dict = {}
+        version_ids = [r.version_id for r in rows if r.version_id]
+        if version_ids:
+            for v in await session.scalars(select(AssetVariant).where(AssetVariant.version_id.in_(version_ids))):
+                variants.setdefault(v.version_id, {})[v.platform] = v.stats
+        members = [{"kind": r.kind, "stats": r.stats or {}, "variants": variants.get(r.version_id, {})} for r in rows]
+        out.append(
+            {
+                "id": str(item.id),
+                "name": item.name,
+                "game_id": str(item.game_id) if item.game_id else None,
+                "members": [
+                    {
+                        "slug": r.slug,
+                        "name": r.name,
+                        "kind": r.kind,
+                        "triangles": (r.stats or {}).get("triangles", 0),
+                        "thumbnail_url": await _sign(storage, r.thumbnail_key, f"{r.slug}.webp"),
+                    }
+                    for r in rows
+                ],
+                "totals": museum.set_totals(members, item.max_triangles or {}, budgets),
+            }
+        )
     return out
 
 
@@ -614,12 +858,12 @@ async def get_model(
     session: AsyncSession = Depends(get_session),
     storage: Storage = Depends(get_storage),
 ) -> StreamingResponse:
-    """El GLB para el visor 3D. Pasa por la API para no depender de CORS en el almacenamiento."""
+    """El archivo para el visor (GLB; o la imagen o el sonido). Pasa por la API para no depender de CORS."""
     asset = await _asset(session, membership.studio_id, asset_ref)
     v = await _version(session, asset, version)
     if v.status != "ready" or not v.glb_key:
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta versión aún no está procesada")
-    key, name = v.glb_key, f"{asset.slug}-v{v.number}.glb"
+    key, name = v.glb_key, f"{asset.slug}-v{v.number}.{_ext(v.glb_key)}"
     if platform:
         variant = await session.scalar(
             select(AssetVariant).where(AssetVariant.version_id == v.id, AssetVariant.platform == platform)
@@ -627,13 +871,14 @@ async def get_model(
         if variant is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"No hay variante para {platform}: el original ya cumple")
         lods = {item["level"]: item["key"] for item in variant.lods}
-        key, name = lods.get(lod, variant.glb_key), f"{asset.slug}-v{v.number}-{platform}-lod{lod}.glb"
+        key = lods.get(lod, variant.glb_key)
+        name = f"{asset.slug}-v{v.number}-{platform}-lod{lod}.{_ext(key)}"
     chunks = await anyio.to_thread.run_sync(storage.stream_object, key)
     if chunks is None:
         raise HTTPException(status.HTTP_410_GONE, "El modelo ya no está en el almacenamiento")
     return StreamingResponse(
         chunks,
-        media_type="model/gltf-binary",
+        media_type=MEDIA_TYPES.get(_ext(key), "application/octet-stream"),
         # El contenido de una versión no cambia nunca: el navegador puede guardarlo una hora
         headers={"Content-Disposition": f'inline; filename="{name}"', "Cache-Control": "private, max-age=3600"},
     )
@@ -657,7 +902,7 @@ async def download_link(
     else:
         if v.status != "ready" or not v.glb_key:
             raise HTTPException(status.HTTP_409_CONFLICT, "Esta versión aún no está procesada")
-        key, size, name, what = v.glb_key, v.glb_bytes, f"{asset.slug}-v{v.number}.glb", "glb"
+        key, size, name, what = v.glb_key, v.glb_bytes, f"{asset.slug}-v{v.number}.{_ext(v.glb_key)}", "glb"
         if platform:
             variant = await session.scalar(
                 select(AssetVariant).where(AssetVariant.version_id == v.id, AssetVariant.platform == platform)
@@ -666,7 +911,7 @@ async def download_link(
                 key, size, name, what = (
                     variant.glb_key,
                     variant.glb_bytes,
-                    f"{asset.slug}-v{v.number}-{platform}.glb",
+                    f"{asset.slug}-v{v.number}-{platform}.{_ext(variant.glb_key)}",
                     "variant",
                 )
     url = await anyio.to_thread.run_sync(storage.presign_get, key, settings.upload_url_ttl_s, name)
@@ -724,6 +969,10 @@ async def review_asset(
     if asset.current_version == 0 and body.to_status in ("review", "approved"):
         raise HTTPException(status.HTTP_409_CONFLICT, "El asset aún no tiene ninguna versión procesada")
     previous = asset.review_status
+    if body.to_status == "in_game":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "«En el juego» se marca con la build en la que va (POST …/in-game)"
+        )
     if body.to_status and body.to_status != previous:
         if body.to_status in ("approved", "changes_requested") and membership.role not in APPROVERS:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo owner y admin pueden aprobar o pedir cambios")
@@ -741,6 +990,12 @@ async def review_asset(
     elif body.body is None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"El asset ya está en «{previous}»")
     changed = asset.review_status != previous
+    advanced = None
+    if changed and asset.review_status == "approved":
+        stages = await stages_for(session, asset.studio_id)
+        if asset.stage < len(stages) - 1:
+            asset.stage += 1
+            advanced = (stages[asset.stage - 1], stages[asset.stage])
     review = AssetReview(
         studio_id=asset.studio_id,
         asset_id=asset.id,
@@ -750,6 +1005,7 @@ async def review_asset(
         from_status=previous if changed else None,
         to_status=asset.review_status if changed else None,
         anchor=body.anchor,
+        goal=body.goal.model_dump() if body.goal else None,
     )
     session.add(review)
     await session.flush()
@@ -761,8 +1017,11 @@ async def review_asset(
         resource_type="asset",
         resource_id=asset.id,
         data={"name": asset.name, "version": asset.current_version}
-        | ({"from": previous, "to": asset.review_status} if changed else {}),
+        | ({"from": previous, "to": asset.review_status} if changed else {})
+        | ({"goal": body.goal.model_dump()} if body.goal else {}),
     )
+    if advanced:
+        await _announce_stage(session, asset, membership.user_id, *advanced)
     await session.refresh(review)
     author = await session.get(User, membership.user_id)
     return AssetReviewOut.model_validate(review).model_copy(
@@ -854,3 +1113,350 @@ async def reset_budget(
         "custom": False,
         "recalculated": recalculated,
     }
+
+
+# ---------- Cadena de entrega ----------
+
+
+async def _announce_stage(session: AsyncSession, asset: Asset, actor_id: UUID, done: str, stage: str) -> None:
+    """Al aprobar una fase: crónica (y evento para la web) y correo al responsable de la siguiente."""
+    owner_id = (asset.stage_owners or {}).get(str(asset.stage))
+    owner = await session.get(User, UUID(str(owner_id))) if owner_id else None
+    await audit.record(
+        session,
+        studio_id=asset.studio_id,
+        actor_id=actor_id,
+        action="asset.stage_advanced",
+        resource_type="asset",
+        resource_id=asset.id,
+        data={
+            "name": asset.name,
+            "slug": asset.slug,
+            "done": done,
+            "stage": stage,
+            "index": asset.stage,
+            "owner_id": str(owner.id) if owner else None,
+            "owner_name": owner.display_name if owner else None,
+        },
+    )
+    # Correo solo a cuentas de verdad (las de la demo son inventadas) y si hay SMTP
+    if owner and mailer.enabled() and not owner.email.endswith("@demo.gms"):
+        actor = await session.get(User, actor_id)
+        studio_name = await session.scalar(text("SELECT name FROM studios WHERE id = :s"), {"s": asset.studio_id})
+        try:
+            await mailer.send(
+                mailer.stage_message(
+                    to=owner.email,
+                    studio=studio_name or "tu estudio",
+                    asset=asset.name,
+                    done=done,
+                    stage=stage,
+                    by=actor.display_name if actor else "Alguien",
+                    url=f"{settings.public_url.rstrip('/')}/",
+                )
+            )
+        except Exception:  # noqa: BLE001 - el aviso en la web ya está; el correo es un extra
+            log.warning("No se pudo enviar el aviso de fase de %s", asset.slug, exc_info=True)
+
+
+@router.get("/asset-pipeline")
+async def get_pipeline(
+    membership: Membership = Depends(studio_member),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Fases de la cadena de entrega del estudio (las de serie si no las ha cambiado)."""
+    return {"stages": await stages_for(session, membership.studio_id), "default": list(DEFAULT_STAGES)}
+
+
+@router.put("/asset-pipeline")
+async def set_pipeline(
+    body: AssetPipelineIn,
+    membership: Membership = Depends(require("assets.budgets")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(AssetPipeline, membership.studio_id)
+    if row is None:
+        session.add(AssetPipeline(studio_id=membership.studio_id, stages=body.stages, updated_by=membership.user_id))
+    else:
+        row.stages, row.updated_by, row.updated_at = body.stages, membership.user_id, datetime.now(UTC)
+    # Un asset en una fase que ya no existe pasa a la última
+    await session.execute(
+        text("UPDATE assets SET stage = :last WHERE studio_id = :s AND stage > :last"),
+        {"last": len(body.stages) - 1, "s": membership.studio_id},
+    )
+    await audit.record(
+        session,
+        studio_id=membership.studio_id,
+        actor_id=membership.user_id,
+        action="asset.pipeline_changed",
+        resource_type="studio",
+        resource_id=membership.studio_id,
+        data={"stages": body.stages},
+    )
+    return {"stages": body.stages, "default": list(DEFAULT_STAGES)}
+
+
+@router.patch("/assets/{asset_ref}/stage", response_model=AssetOut)
+async def set_stage(
+    asset_ref: str,
+    body: AssetStageIn,
+    membership: Membership = Depends(require("assets.approve")),
+    session: AsyncSession = Depends(get_session),
+    storage: Storage = Depends(get_storage),
+) -> dict:
+    """Mover el asset a otra fase o cambiar el responsable de alguna (quién recibe el aviso al llegar a ella)."""
+    asset = await _asset(session, membership.studio_id, asset_ref, lock=True)
+    stages = await stages_for(session, asset.studio_id)
+    data: dict = {"name": asset.name}
+    if body.owners is not None:
+        owners = dict(asset.stage_owners or {})
+        members = set(await session.scalars(select(Membership.user_id).where(Membership.studio_id == asset.studio_id)))
+        for key, user_id in body.owners.items():
+            if not key.isdigit() or int(key) >= len(stages):
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"No hay fase {key}")
+            if user_id is None:
+                owners.pop(key, None)
+            elif user_id not in members:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El responsable tiene que ser del equipo")
+            else:
+                owners[key] = str(user_id)
+        asset.stage_owners = owners
+        data["owners"] = owners
+    if body.stage is not None:
+        if body.stage >= len(stages):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El estudio tiene {len(stages)} fases")
+        data |= {"from": stages[min(asset.stage, len(stages) - 1)], "to": stages[body.stage]}
+        asset.stage = body.stage
+    asset.updated_at = datetime.now(UTC)
+    await audit.record(
+        session,
+        studio_id=asset.studio_id,
+        actor_id=membership.user_id,
+        action="asset.stage_changed",
+        resource_type="asset",
+        resource_id=asset.id,
+        data=data,
+    )
+    return (await _outs(session, [asset], storage))[0]
+
+
+# ---------- Dependencias ----------
+
+
+@router.post("/assets/{asset_ref}/dependencies", status_code=status.HTTP_201_CREATED)
+async def add_dependency(
+    asset_ref: str,
+    body: AssetDependencyIn,
+    membership: Membership = Depends(require("assets.upload")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """«Este asset bloquea a aquel»: hasta que este avance, el otro espera."""
+    asset = await _asset(session, membership.studio_id, asset_ref)
+    other = await _asset(session, membership.studio_id, body.blocks)
+    if other.id == asset.id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Un asset no se puede bloquear a sí mismo")
+    graph, _ = await _dependency_graph(session, membership.studio_id)
+    if asset.id in museum.downstream(other.id, graph):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"«{other.name}» ya espera a «{asset.name}» por otro lado: sería un círculo"
+        )
+    if (asset.id, other.id) in {(a, b) for a, bs in graph.items() for b in bs}:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esa dependencia ya existe")
+    session.add(
+        AssetDependency(
+            studio_id=membership.studio_id, asset_id=asset.id, blocks_id=other.id, created_by=membership.user_id
+        )
+    )
+    await session.flush()
+    await audit.record(
+        session,
+        studio_id=membership.studio_id,
+        actor_id=membership.user_id,
+        action="asset.dependency_added",
+        resource_type="asset",
+        resource_id=asset.id,
+        data={"name": asset.name, "blocks": other.name, "blocks_slug": other.slug},
+    )
+    return await _dependencies_out(session, asset)
+
+
+@router.delete("/assets/{asset_ref}/dependencies/{blocks_ref}")
+async def remove_dependency(
+    asset_ref: str,
+    blocks_ref: str,
+    membership: Membership = Depends(require("assets.upload")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    asset = await _asset(session, membership.studio_id, asset_ref)
+    other = await _asset(session, membership.studio_id, blocks_ref)
+    row = await session.get(AssetDependency, (asset.id, other.id))
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Esa dependencia no existe")
+    await session.delete(row)
+    await audit.record(
+        session,
+        studio_id=membership.studio_id,
+        actor_id=membership.user_id,
+        action="asset.dependency_removed",
+        resource_type="asset",
+        resource_id=asset.id,
+        data={"name": asset.name, "blocks": other.name, "blocks_slug": other.slug},
+    )
+    await session.flush()
+    return await _dependencies_out(session, asset)
+
+
+# ---------- Conjuntos ----------
+
+
+@router.get("/asset-sets")
+async def list_sets(
+    game_id: UUID | None = None,
+    membership: Membership = Depends(studio_member),
+    session: AsyncSession = Depends(get_session),
+    storage: Storage = Depends(get_storage),
+) -> list[dict]:
+    """Conjuntos con su presupuesto combinado («guerrero + armadura + espada · 41.200 / 45.000 en Switch»)."""
+    return await _sets_out(session, membership.studio_id, game_id=game_id, storage=storage)
+
+
+@router.post("/asset-sets", status_code=status.HTTP_201_CREATED)
+async def create_set(
+    body: AssetSetIn,
+    membership: Membership = Depends(require("assets.upload")),
+    session: AsyncSession = Depends(get_session),
+    storage: Storage = Depends(get_storage),
+) -> dict:
+    members = [await _asset(session, membership.studio_id, ref) for ref in dict.fromkeys(body.members)]
+    item = AssetSet(
+        studio_id=membership.studio_id,
+        game_id=body.game_id,
+        name=body.name,
+        max_triangles=dict(body.max_triangles),
+        created_by=membership.user_id,
+    )
+    session.add(item)
+    await session.flush()
+    for asset in members:
+        session.add(AssetSetMember(studio_id=membership.studio_id, set_id=item.id, asset_id=asset.id))
+    await session.flush()
+    await audit.record(
+        session,
+        studio_id=membership.studio_id,
+        actor_id=membership.user_id,
+        action="asset.set_created",
+        resource_type="asset_set",
+        resource_id=item.id,
+        data={"name": item.name, "members": [a.name for a in members]},
+    )
+    sets = await _sets_out(session, membership.studio_id, storage=storage)
+    return next(s for s in sets if s["id"] == str(item.id))
+
+
+@router.delete("/asset-sets/{set_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_set(
+    set_id: UUID,
+    membership: Membership = Depends(require("assets.upload")),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    item = await session.scalar(
+        select(AssetSet).where(AssetSet.id == set_id, AssetSet.studio_id == membership.studio_id)
+    )
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conjunto no encontrado")
+    await session.execute(text("DELETE FROM asset_set_members WHERE set_id = :id"), {"id": item.id})
+    await session.delete(item)
+    await audit.record(
+        session,
+        studio_id=membership.studio_id,
+        actor_id=membership.user_id,
+        action="asset.set_deleted",
+        resource_type="asset_set",
+        resource_id=set_id,
+        data={"name": item.name},
+    )
+
+
+# ---------- En el juego y arena de LiveOps ----------
+
+
+@router.post("/assets/{asset_ref}/in-game", response_model=AssetOut)
+async def mark_in_game(
+    asset_ref: str,
+    body: AssetInGameIn,
+    membership: Membership = Depends(require("assets.approve")),
+    session: AsyncSession = Depends(get_session),
+    storage: Storage = Depends(get_storage),
+) -> dict:
+    """«En el juego»: el asset aprobado va en esta build (subida) de su juego."""
+    asset = await _asset(session, membership.studio_id, asset_ref, lock=True)
+    if asset.review_status not in ("approved", "in_game"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo un asset aprobado puede ir en una build")
+    build = await session.scalar(
+        select(Build).where(Build.id == body.build_id, Build.studio_id == membership.studio_id)
+    )
+    if build is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Build no encontrada")
+    if asset.game_id and build.game_id != asset.game_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La build es de otro juego")
+    if build.status != "uploaded":
+        raise HTTPException(status.HTTP_409_CONFLICT, "La build no está subida y verificada")
+    asset.review_status, asset.in_game_build_id, asset.updated_at = "in_game", build.id, datetime.now(UTC)
+    await audit.record(
+        session,
+        studio_id=asset.studio_id,
+        actor_id=membership.user_id,
+        action="asset.in_game",
+        resource_type="asset",
+        resource_id=asset.id,
+        data={"name": asset.name, "version": asset.current_version, "build": build.number, "platform": build.platform},
+    )
+    return (await _outs(session, [asset], storage))[0]
+
+
+@router.post("/assets/{asset_ref}/arena", response_model=AssetOut)
+async def send_to_arena(
+    asset_ref: str,
+    membership: Membership = Depends(require("liveops.change")),
+    session: AsyncSession = Depends(get_session),
+    storage: Storage = Depends(get_storage),
+) -> dict:
+    """«Usar en la arena de LiveOps»: la versión actual aparece en la arena de pruebas en vivo (pantalla 3)."""
+    asset = await _asset(session, membership.studio_id, asset_ref, lock=True)
+    if asset.current_version == 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El asset aún no tiene ninguna versión procesada")
+    asset.arena_at, asset.arena_by, asset.updated_at = datetime.now(UTC), membership.user_id, datetime.now(UTC)
+    await audit.record(
+        session,
+        studio_id=asset.studio_id,
+        actor_id=membership.user_id,
+        action="asset.sent_to_arena",
+        resource_type="asset",
+        resource_id=asset.id,
+        data={"name": asset.name, "version": asset.current_version},
+    )
+    return (await _outs(session, [asset], storage))[0]
+
+
+@router.delete("/assets/{asset_ref}/arena", response_model=AssetOut)
+async def remove_from_arena(
+    asset_ref: str,
+    membership: Membership = Depends(require("liveops.change")),
+    session: AsyncSession = Depends(get_session),
+    storage: Storage = Depends(get_storage),
+) -> dict:
+    asset = await _asset(session, membership.studio_id, asset_ref, lock=True)
+    if asset.arena_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El asset no está en la arena")
+    asset.arena_at = asset.arena_by = None
+    asset.updated_at = datetime.now(UTC)
+    await audit.record(
+        session,
+        studio_id=asset.studio_id,
+        actor_id=membership.user_id,
+        action="asset.removed_from_arena",
+        resource_type="asset",
+        resource_id=asset.id,
+        data={"name": asset.name},
+    )
+    return (await _outs(session, [asset], storage))[0]

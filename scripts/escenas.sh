@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
-# Descarga los vídeos del edificio de la pantalla 9 (renders de Blender, ADR 0017) que no se guardan en git.
+# Descarga los vídeos de las escenas (edificio de la pantalla 9, museo de la pantalla 7: renders de Blender, ADR 0017)
+# y los HDRI de la iluminación del museo, que no se guardan en git.
 #
 #   sh scripts/escenas.sh             descarga los que falten y comprueba todos
 #   sh scripts/escenas.sh --comprobar solo comprueba (sale con 1 si falta o no cuadra alguno)

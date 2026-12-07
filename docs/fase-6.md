@@ -670,7 +670,7 @@ Los bloques ya cerrados (6.0–6.5) se revisan con la misma vara en el bloque de
 | **6.1** ✅ · Personas (A1 + A3) | Avatares de la demo, fotos de perfil (claim, copia, subida, iniciales con color de persona) y «Borrar mi cuenta» | Iniciar sesión → tu foto en la barra; subir otra; la demo con sus caras; borrar la cuenta borra la foto |
 | **6.2** 🟡 · Acceso (A2 + tema de Keycloak) | Tema GMS en español y proveedores sociales (Discord con su ADR) | Capturas de cada página, axe, inicio de sesión de punta a punta; tú pruebas cada proveedor con tus apps OAuth |
 | **6.4** ✅ · Pantalla 9 · A (Personas y Accesos) | Motor de escenas 3D y Vista 2D, edificio, ascensor, simulador de accesos, guardián, pase, kit de bienvenida, salida segura, limpieza de permisos y presencia voluntaria | Captura frente a `09-a`; el simulador coincide con la matriz (test); un freelance sigue sin ver Equipo |
-| **6.4b** 🟡 · Pantalla 9 · Edificio renderizado (ADR 0017) | Edificio de Blender igual a la imagen, con personas de Mixamo en bucle, máscara, anclas y primeros planos; ascensor de cristal que viaja con aceleración realista; la web pone encima el nombre del estudio, los letreros, el equipo real y los estados | Comparación lado a lado con `09-a` y su checklist; un estudio nuevo («Estudio Noelia») ve su nombre y su equipo. **Espera el «ASENTADO»** |
+| **6.4b** ✅ · Pantalla 9 · Edificio renderizado (ADR 0017) | Edificio de Blender igual a la imagen, con personas de Mixamo en bucle, máscara, anclas y primeros planos; ascensor de cristal que viaja con aceleración realista; la web pone encima el nombre del estudio, los letreros, el equipo real y los estados | Comparación lado a lado con `09-a` y su checklist; un estudio nuevo («Estudio Noelia») ve su nombre y su equipo. **Asentado (7 dic 2026)** |
 | **6.5** ✅ · Pantalla 9 · B (Auditoría, Infraestructura y Simulacro) | Simulacro, crónica verificada, recibos, desviaciones, almacenamiento con cuotas y limpieza, y salud de las conexiones | Captura frente a `09-b`; romper un hash a propósito en la base de pruebas → «manipulada» |
 | **6.6** · Pantalla 7 · A (Museo y revisión) | Museo 3D, tipos de asset, comparación medida, regla, iluminación, cadena de entrega, dependencias y prioridad, origen y recorrido | Captura frente a `07-a`; pedir «+20 %» y subir la v3 → «✓ cambio cumplido» |
 | **6.7** · Pantalla 7 · B (Optimización) | Vista partida, matriz, generar versión optimizada con opciones, mapa de densidad, conjuntos, rayos X y WebXR | Captura frente a `07-b`; generar la variante de Switch y ver el ahorro real |
@@ -857,3 +857,99 @@ pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una
   - los caminantes miran hacia donde avanzan y recorren un circuito cerrado (`render/edificio/comprobar_paseo.py`).
 - Diferencias que quedan con la imagen: la checklist del bloque las explica una a una.
 
+
+### Bloques 6.6 y 6.7 (8 dic 2026): lo que cambió
+
+- **Sala del museo de Blender** (`render/museo/escena.py`, ADR 0018): rotonda nocturna con columnas y velas, arcos,
+  ventanas góticas azules, estandartes violeta con un emblema genérico, suelo pulido y haz de luz con polvo.
+- **Pedestales laterales vacíos y aros neutros** (regla de Darío del 8 dic para toda la fase 6). La primera versión
+  tenía dos problemas: horneaba estatuas (el Capitán y Thornwarden de la demo) y pintaba cada aro de un color de fase.
+  Ahora la web pone en cada pedestal, en 3D y en tiempo real, los siguientes assets del estudio por prioridad, y tiñe
+  su aro con su fase. Se comprueba con un estudio nuevo («Estudio Nébula») que sube sus propios modelos.
+- **Un solo lienzo** (`scene/museoEscena.ts`): el vídeo como fondo, con la máscara que recolorea los aros, y los assets
+  reales encima con la cámara de `anclas.json`.
+- **«Assets del juego»** con cinco pestañas: Modelos, Texturas, Animaciones, Audio y UI.
+  - Por eso hay tipos nuevos de asset: animación, textura, UI y audio.
+  - El motor analiza imágenes y sonido (`services/worker-assets/src/media.ts`).
+- **Fases:** En progreso, En revisión, Cambios pedidos, Aprobado y En el juego.
+  - «En el juego» solo lo pone una build subida del mismo juego.
+- **Revisión que se mide:**
+  - «Pedir cambios» entiende «un 20 % más larga» y lo guarda como objetivo;
+  - la API lo mide en la versión siguiente;
+  - la etiqueta flota sobre la parte («Hoja +21 % ✓ cambio cumplido»).
+- **Cadena de entrega por estudio** (migración 0015): cada etapa tiene su responsable. Aprobar adelanta la etapa,
+  lo apunta en la crónica y avisa por correo y en directo (`asset.stage_advanced`).
+- **Dependencias y prioridad:** «Desbloquea a N personas» cuenta personas distintas, no assets. Las dependencias no
+  admiten ciclos.
+- **Conjuntos por plataforma:** «Guerrero + escudo + espada». No hay un asset de armadura aparte, porque el Caballero
+  la lleva puesta.
+- **Optimizar con opciones:** texturas, LOD y compresión; para todas las plataformas o solo para Switch.
+- **Espada rúnica de la demo** (`render/museo/espada.py`): procedural, con partes con nombre y una textura de runas 4K
+  (la de Switch salta en rojo). Lleva puntos de agarre y colisión para los rayos X. Tiene tres versiones, y la v3 alarga
+  la hoja un 21 %.
+- **Origen:**
+  - la CLI tiene `--origin`;
+  - el complemento de Blender `tools/blender/gms_museo.py` sube la versión con un botón y sale «Subido desde Blender»
+    con su logo.
+- **El museo ocupa toda la altura**, sin cabecera de pantalla, como su imagen. Se cambia de pantalla con la barra de
+  comandos o con «G + letra».
+- **Se retira** `AssetsPanel`. La ficha técnica completa (`AssetDetailView`) se abre desde la barra de herramientas.
+
+### ⏸ Dónde se queda la pantalla 7 (8 dic 2026, sesión cortada a petición de Darío)
+
+**Hecho y probado** (commit «Fase 6: bloques 6.6 y 6.7 a medias…»):
+- API: migración 0015 aplicada en local. Los 190 tests de pytest y ruff pasan.
+- Motor de assets: 32 tests pasan.
+- CLI: `--origin` añadido, con `go vet` y `go test` en verde.
+- Complemento de Blender `tools/blender/gms_museo.py`.
+- Web, nada de esto visto aún en el navegador (pantalla 7: `components/museo/MuseumScreen.tsx`, `MuseumStage.tsx`,
+  `museoIcons.tsx`; `scene/museoEscena.ts`; `museo.ts` con `museo.test.ts`; estilos `.museo-*` al final de
+  `styles.css`):
+  - está montada en la pestaña «assets» de `StudioApp`;
+  - `GameView` va sin cabecera para esta pestaña;
+  - el SSE avisa de `asset.stage_advanced`;
+  - se retiró `AssetsPanel`;
+  - tsc, vitest (110 tests) y build pasan.
+- Render genérico:
+  - pedestales laterales vacíos y aros neutros;
+  - sin estatua gótica en `polyhaven.py` ni en su lock;
+  - `anclas.json` con `side[].world` y `side[].radius`.
+- Capas re-renderizadas y publicadas (póster, máscara, anclas, `museo.webm`, `museo.mp4`, `luces/*.hdr`). El
+  manifiesto `scripts/escenas.sha256` está al día.
+- Servicios de Docker reconstruidos (api, worker-ai, worker-assets, web). La demo está re-sembrada y procesada (53
+  versiones `ready`).
+
+**Falta, en este orden:**
+1. **Ver la pantalla en el navegador**:
+   - Playwright a 1440×810 en `/demo/cripta-cronos/assets` y `?vista=optimizacion`;
+   - script `pw/museo.mjs` del scratchpad, con `RUTA`;
+   - capturas en `capturas/6.6/`;
+   - arreglar lo que se vea mal: escala y posición del asset sobre el plato, marcas ① ②, etiqueta del objetivo, regla,
+     tarjetas, desbordes.
+   - Nada de la web nueva se ha visto aún funcionando.
+2. **Estudio nuevo** («Estudio Nébula NNN», script `pw/nuevo.mjs` del scratchpad):
+   - se registra, crea juego, sube 6 modelos propios y les da fases;
+   - la subida funciona: el PUT firmado va desde Node, porque el navegador no puede subir a RustFS (sin CORS);
+   - faltó esperar al procesado (`current_version >= 1`) antes de las revisiones: ya está corregido en el script, sin
+     volver a pasar;
+   - comprobar que en el centro y en los 4 pedestales laterales salen SUS assets, en 3D, con el aro de su fase, y nada
+     de la demo.
+   - En la base local hay estudios de prueba «Estudio Nébula 024/802» a medias: se pueden borrar.
+3. axe sin fallos (A, B, vista 2D y movimiento reducido).
+4. Flujos de la demo:
+   - pedir cambios «un 20 % más larga» y ver el objetivo;
+   - aprobar y ver cómo avanza la cadena y llega el aviso;
+   - «Generar versión optimizada» con opciones;
+   - deslizador 4K frente a Switch, con «−N MB»;
+   - mapa de densidad, rayos X, LOD, recorrido y «Ver en contexto».
+5. WebXR: hoy el botón solo comprueba `navigator.xr` y avisa. Falta la sesión inmersiva de verdad
+   (`renderer.xr`, el asset delante a escala real).
+6. «Ver desde este ángulo» hoy solo avisa. Debe llamar a `MuseoStage.lookFrom(review.anchor.camera)`.
+7. Comparación lado a lado con `07-a` y `07-b`, con la checklist completa de la sección 7 marcada ✅ o explicada.
+   Desviaciones ya conocidas:
+   - la regla es honesta: la espada mide 1,27 m y la persona 1,75 m;
+   - el conjunto es «Guerrero + escudo + espada»;
+   - la lista tiene los assets reales de la demo.
+8. Darío sube a la Release `escenas-v1` los archivos nuevos: `apps/web/public/escenas/museo/museo.webm`, `museo.mp4`
+   y `luces/*.hdr` (en este PC no hay `gh`).
+9. Marcar 6.6 y 6.7 en la tabla. Esperar el «ASENTADO».

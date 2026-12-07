@@ -26,6 +26,7 @@ docs/imagenes-generadas/*.png
 /render/salida/
 apps/web/public/escenas/**/*.webm
 apps/web/public/escenas/**/*.mp4
+apps/web/public/escenas/**/*.hdr
 # Archivos de trabajo de Blender y renders sueltos dentro de render/ (pesan; se regeneran con los scripts)
 /render/**/*.blend
 /render/**/*.blend1

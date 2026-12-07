@@ -1,4 +1,4 @@
-# sha256 y ruta de los vídeos del edificio (Release escenas-v1). Lo escribe render/edificio/publicar.sh
+# sha256 y ruta de los vídeos y HDRI de las escenas (Release escenas-v1). Lo escriben render/*/publicar.sh
 b72f802b36899d8afcf55a7bab7ad30d412284158eaaa9f31d70fcddabe10837  apps/web/public/escenas/edificio/edificio.webm
 0f96e73e843d9b41b3870c8586a407a9e9f16a235639344960ac103bdf720f14  apps/web/public/escenas/edificio/plano-0.webm
 75ede26660e1060a303439a1e21ca212bae7dc0fac659875234fa127e3548f56  apps/web/public/escenas/edificio/plano-1.webm
@@ -11,3 +11,9 @@ ea9437dcf5fb5261ba2301c5efe8b9e998c09df8f7aacf0868598b7b5589d4b3  apps/web/publi
 e897bcaf8d04701ca8e7cb9eed403d3f4c2c9bbd90c4266dfd4a4f97bec34f3c  apps/web/public/escenas/edificio/plano-2.mp4
 c1955a4b29a381e73cd469f01f32fa68f771bbdb8569a358fd89de8d221cc044  apps/web/public/escenas/edificio/plano-3.mp4
 cad7bdf6a7f42237861df52534fba33fbdda1f36b003a5d1e40a4d7dde55b2a3  apps/web/public/escenas/edificio/plano-4.mp4
+3c49fde67ba3f037ee0716d969366212628be28d54c9c4353d97f3f24de8993e  apps/web/public/escenas/museo/museo.webm
+bdd9402d759a761cf2fb9bb124b6220af2c8b84073022f895a80810729393c47  apps/web/public/escenas/museo/museo.mp4
+0b92b0a2ea3b2489ec9bb7170960c3a10e5e68567d9a3d9622970fd06caf649f  apps/web/public/escenas/museo/luces/combate.hdr
+f6a989f89432eb4eee3191364a9c1ceed195c4ec3544173a3c04fd96cb91d0ba  apps/web/public/escenas/museo/luces/estudio.hdr
+fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798  apps/web/public/escenas/museo/luces/exterior.hdr
+4d4706e24dabb0b538f1706444b51418b3c563a2f33be60ea1e6385bd8e1e6fb  apps/web/public/escenas/museo/luces/mazmorra.hdr

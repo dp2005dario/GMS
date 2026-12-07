@@ -45,6 +45,7 @@ def fake_stats(spec: dict, size: int) -> dict:
         "file_bytes": size,
         "animations": [{"name": n, "duration": 1.0, "channels": 3} for n in spec.get("animations", [])],
         "bbox": {"min": [0, 0, 0], "max": [1, 1.8, 1], "size": [1, spec.get("height", 1.8), 1]},
+        "parts": spec.get("parts", []),
     }
 
 
@@ -52,9 +53,11 @@ class FakeEngine:
     def __init__(self, error: Exception | None = None) -> None:
         self.error = error
         self.calls = 0
+        self.requests: list[dict] = []
 
     async def process(self, request: dict) -> dict:
         self.calls += 1
+        self.requests.append(request)
         if self.error:
             raise self.error
         content = FAKE_STORAGE.get_object(request["original_key"])

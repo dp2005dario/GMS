@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -26,11 +27,27 @@ var platformNames = map[string]string{"steam": "Steam", "playstation": "PlayStat
 
 var kindNames = map[string]string{
 	"character": "personaje", "prop": "objeto", "environment": "escenario", "vehicle": "vehículo", "weapon": "arma",
+	"animation": "animación", "texture": "textura", "ui": "interfaz", "audio": "sonido",
 }
 
 var reviewNames = map[string]string{
 	"wip": "en curso", "review": "en revisión", "approved": "aprobado", "changes_requested": "cambios pedidos",
+	"in_game": "en el juego",
 }
+
+// Formatos de cada tipo (los mismos que admite la API).
+var (
+	modelFormats  = []string{"glb", "gltf", "fbx"}
+	formatsByKind = map[string][]string{
+		"character": modelFormats, "prop": modelFormats, "environment": modelFormats, "vehicle": modelFormats,
+		"weapon": modelFormats, "animation": modelFormats,
+		"texture": {"png", "jpg", "jpeg", "webp", "ktx2"},
+		"ui":      {"png", "jpg", "jpeg", "webp", "svg"},
+		"audio":   {"wav", "ogg", "mp3"},
+	}
+	audioFormats = formatsByKind["audio"]
+	originRe     = regexp.MustCompile(`^[a-z0-9-]{2,20}$`)
+)
 
 func amber(s string) string { return paint("FFC857", s) }
 
@@ -69,8 +86,11 @@ func statusPaint(status, s string) string {
 
 var assetCmd = &cobra.Command{
 	Use:   "asset",
-	Short: "Museo de assets: sube modelos 3D, mira sus semáforos por plataforma y baja la versión optimizada",
+	Short: "Museo de assets: sube modelos, texturas, animaciones, sonidos e iconos, mira sus semáforos y baja la versión optimizada",
 	Example: `  gms asset push modelos/caballero.glb --kind character --tags héroe,armadura
+  gms asset push texturas/runas.png --kind texture
+  gms asset push sonidos/golpe.wav
+  gms asset push espada.glb --kind weapon --origin blender
   gms asset push modelos/caballero-v2.glb --to caballero --note "Con animaciones"
   gms asset list --red switch
   gms asset search "cofre del tesoro dorado"
@@ -89,6 +109,7 @@ var (
 	assetAuthor     string
 	assetStudioWide bool
 	assetNoWait     bool
+	assetOrigin     string
 )
 
 // AssetPushOptions configura una subida al museo.
@@ -101,10 +122,12 @@ type AssetPushOptions struct {
 	Note    string
 	License string
 	Author  string
-	Log     func(string)
+	// Desde dónde se sube («cli» por defecto; el complemento de Blender manda «blender»)
+	Origin string
+	Log    func(string)
 }
 
-var validKinds = []string{"character", "prop", "environment", "vehicle", "weapon"}
+var validKinds = []string{"character", "prop", "environment", "vehicle", "weapon", "animation", "texture", "ui", "audio"}
 
 // PushAsset registra el asset (o la versión nueva), sube el archivo y avisa a GMS para que lo procese.
 func PushAsset(ctx context.Context, client *api.Client, studioID, path string, opts AssetPushOptions) (*api.AssetTicket, error) {
@@ -113,15 +136,31 @@ func PushAsset(ctx context.Context, client *api.Client, studioID, path string, o
 		log = func(string) {}
 	}
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
-	if ext != "glb" && ext != "gltf" && ext != "fbx" {
-		return nil, fmt.Errorf("formato no admitido: sube un .glb, .gltf o .fbx")
+	known := false
+	for _, formats := range formatsByKind {
+		known = known || contains(formats, ext)
+	}
+	if !known {
+		return nil, fmt.Errorf("formato no admitido: modelos .glb, .gltf o .fbx; imágenes .png, .jpg, .webp, .ktx2 o .svg; sonidos .wav, .ogg o .mp3")
+	}
+	if opts.Origin == "" {
+		opts.Origin = "cli"
+	}
+	if !originRe.MatchString(opts.Origin) {
+		return nil, fmt.Errorf("origen «%s» no válido: minúsculas, números y guiones (blender, maya, cli…)", opts.Origin)
 	}
 	if opts.To == "" {
+		if opts.Kind == "" && contains(audioFormats, ext) {
+			opts.Kind = "audio" // un sonido solo puede ser un sonido
+		}
 		if opts.Kind == "" {
 			return nil, fmt.Errorf("indica el tipo con --kind (%s)", strings.Join(validKinds, ", "))
 		}
 		if !contains(validKinds, opts.Kind) {
 			return nil, fmt.Errorf("tipo «%s» no válido: usa %s", opts.Kind, strings.Join(validKinds, ", "))
+		}
+		if !contains(formatsByKind[opts.Kind], ext) {
+			return nil, fmt.Errorf("un .%s no puede ser %s: usa .%s", ext, kindNames[opts.Kind], strings.Join(formatsByKind[opts.Kind], ", ."))
 		}
 	}
 	log(muted("  Calculando SHA-256…"))
@@ -136,7 +175,7 @@ func PushAsset(ctx context.Context, client *api.Client, studioID, path string, o
 	base := "/v1/studios/" + studioID + "/assets"
 	var ticket api.AssetTicket
 	if opts.To != "" {
-		body := api.AssetFile{Filename: filename, SizeBytes: size, SHA256: hash, Note: optional(opts.Note)}
+		body := api.AssetFile{Filename: filename, SizeBytes: size, SHA256: hash, Note: optional(opts.Note), Origin: optional(opts.Origin)}
 		if err := client.Do(ctx, http.MethodPost, base+"/"+url.PathEscape(opts.To)+"/versions", body, &ticket); err != nil {
 			return nil, err
 		}
@@ -148,7 +187,7 @@ func PushAsset(ctx context.Context, client *api.Client, studioID, path string, o
 		body := api.AssetCreate{
 			Name: name, Kind: opts.Kind, Filename: filename, SizeBytes: size, SHA256: hash,
 			Note: optional(opts.Note), GameID: optional(opts.GameID), Tags: opts.Tags,
-			License: optional(opts.License), Author: optional(opts.Author),
+			License: optional(opts.License), Author: optional(opts.Author), Origin: optional(opts.Origin),
 		}
 		if err := client.Do(ctx, http.MethodPost, base, body, &ticket); err != nil {
 			return nil, err
@@ -206,7 +245,7 @@ func WaitProcessed(ctx context.Context, client *api.Client, studioID, assetID st
 
 var assetPushCmd = &cobra.Command{
 	Use:   "push <archivo>",
-	Short: "Sube un modelo (.glb, .gltf o .fbx) y espera a ver sus semáforos por plataforma",
+	Short: "Sube un modelo, una textura, una animación, un sonido o un icono y espera a ver sus semáforos",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		client, err := newClient()
@@ -223,7 +262,7 @@ var assetPushCmd = &cobra.Command{
 		}
 		ticket, err := PushAsset(cmd.Context(), client, proj.StudioID, args[0], AssetPushOptions{
 			Name: assetName, Kind: assetKind, Tags: splitTags(assetTags), GameID: gameID, To: assetTo,
-			Note: assetNote, License: assetLicense, Author: assetAuthor,
+			Note: assetNote, License: assetLicense, Author: assetAuthor, Origin: assetOrigin,
 			Log: func(s string) { fmt.Println(s) },
 		})
 		if err != nil {
@@ -595,7 +634,8 @@ func listLen(v any) int {
 }
 
 func init() {
-	assetPushCmd.Flags().StringVarP(&assetKind, "kind", "k", "", "tipo: character, prop, environment, vehicle, weapon")
+	assetPushCmd.Flags().StringVarP(&assetKind, "kind", "k", "", "tipo: "+strings.Join(validKinds, ", "))
+	assetPushCmd.Flags().StringVar(&assetOrigin, "origin", "cli", "desde dónde se sube (blender, maya, cli…): sale como «Subido desde» en la web")
 	assetPushCmd.Flags().StringVarP(&assetName, "name", "n", "", "nombre (por defecto, el del archivo)")
 	assetPushCmd.Flags().StringVarP(&assetTags, "tags", "t", "", "etiquetas separadas por comas")
 	assetPushCmd.Flags().StringVar(&assetTo, "to", "", "slug de un asset que ya existe: sube una versión nueva")
@@ -607,7 +647,7 @@ func init() {
 
 	assetListCmd.Flags().StringVar(&listRed, "red", "", "solo los que siguen en rojo en esta plataforma")
 	assetListCmd.Flags().StringVarP(&listKind, "kind", "k", "", "solo de este tipo")
-	assetListCmd.Flags().StringVar(&listStatus, "status", "", "estado de revisión: wip, review, approved, changes_requested")
+	assetListCmd.Flags().StringVar(&listStatus, "status", "", "estado de revisión: wip, review, approved, changes_requested, in_game")
 	assetListCmd.Flags().BoolVar(&listGame, "game", false, "solo los del juego de esta carpeta")
 	assetListCmd.Flags().StringVarP(&listQuery, "query", "q", "", "texto en el nombre, la descripción o las etiquetas")
 	assetListCmd.Flags().IntVar(&listLimit, "limit", 50, "cuántos como mucho (hasta 100)")

@@ -26,6 +26,37 @@ export interface AnimationInfo {
   channels: number;
 }
 
+/** Una parte con nombre (nodo del glTF con malla): su caja en el mundo, para medir «la hoja +20 %». */
+export interface PartInfo {
+  name: string;
+  size: number[];
+  center: number[];
+  triangles: number;
+}
+
+/** Ficha de una imagen suelta (textura o icono de interfaz). */
+export interface ImageInfo {
+  format: string;
+  width: number;
+  height: number;
+  alpha: boolean;
+  power_of_two: boolean;
+}
+
+/** Ficha de un sonido. */
+export interface AudioInfo {
+  format: string;
+  duration: number;
+  sample_rate: number;
+  channels: number;
+  bit_depth: number | null;
+  bitrate: number | null;
+  /** Pico en dBFS (solo WAV, que se lee entero). 0 = satura. */
+  peak_db: number | null;
+  /** Silencio al principio, en segundos (solo WAV). */
+  leading_silence: number | null;
+}
+
 export interface Stats {
   triangles: number;
   vertices: number;
@@ -42,6 +73,9 @@ export interface Stats {
   morph_targets: number;
   animations: AnimationInfo[];
   bbox: { min: number[]; max: number[]; size: number[] } | null;
+  parts?: PartInfo[];
+  image?: ImageInfo;
+  audio?: AudioInfo;
   attributes: string[];
   extensions: string[];
   file_bytes: number;
@@ -165,6 +199,7 @@ export function computeStats(document: Document, fileBytes: number): Stats {
   return {
     triangles,
     vertices,
+    parts: scene && triangles > 0 ? partsOf(document) : [],
     meshes: instances.size,
     primitives,
     draw_calls: drawCalls,
@@ -185,4 +220,63 @@ export function computeStats(document: Document, fileBytes: number): Stats {
       .sort(),
     file_bytes: fileBytes,
   };
+}
+
+/** Ficha vacía (sin geometría) para imágenes y sonidos: así los semáforos y la web tratan a todos igual. */
+export function emptyStats(fileBytes: number): Stats {
+  return {
+    triangles: 0,
+    vertices: 0,
+    meshes: 0,
+    primitives: 0,
+    draw_calls: 0,
+    materials: 0,
+    textures: [],
+    texture_count: 0,
+    texture_memory: 0,
+    max_texture_size: 0,
+    bones: 0,
+    skins: 0,
+    morph_targets: 0,
+    animations: [],
+    bbox: null,
+    parts: [],
+    attributes: [],
+    extensions: [],
+    file_bytes: fileBytes,
+  };
+}
+
+const MAX_PARTS = 64;
+
+/**
+ * Partes con nombre: cada nodo con nombre que tenga malla en él o debajo (la «Hoja», la «Guarda»…), con su caja en
+ * coordenadas del mundo. Los nodos sin nombre o con el nombre genérico de un exportador no cuentan.
+ */
+export function partsOf(document: Document): PartInfo[] {
+  const root = document.getRoot();
+  const scene = root.getDefaultScene() ?? root.listScenes()[0];
+  if (!scene) return [];
+  const parts: PartInfo[] = [];
+  const seen = new Set<string>();
+  const generic = /^(node|mesh|object|scene|root|armature|rootnode|gltf)[_ .-]?\d*$/i;
+  scene.traverse((node: Node) => {
+    const name = node.getName().trim();
+    if (!name || generic.test(name) || seen.has(name.toLowerCase()) || parts.length >= MAX_PARTS) return;
+    let triangles = 0;
+    node.traverse((child: Node) => {
+      for (const prim of child.getMesh()?.listPrimitives() ?? []) triangles += primitiveTriangles(prim);
+    });
+    if (triangles === 0) return;
+    const { min, max } = getBounds(node);
+    if (!min.every(Number.isFinite) || !max.every(Number.isFinite)) return;
+    seen.add(name.toLowerCase());
+    parts.push({
+      name,
+      size: max.map((v, i) => round(v - min[i])),
+      center: max.map((v, i) => round((v + min[i]) / 2)),
+      triangles,
+    });
+  });
+  return parts;
 }
