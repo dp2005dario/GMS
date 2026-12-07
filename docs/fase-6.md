@@ -522,7 +522,7 @@ caducidad en RLS, matriz única de permisos, y crónica encadenada con su verifi
 | Tecnología | Keycloak para las identidades; Open Policy Agent queda como mejora futura | ✅ |
 
 **Correcciones**
-- Plantas sin acceso, en gris.
+- Plantas sin acceso: atenuadas, pero conservando su color de neón (Darío, 7 dic 2026; antes «en gris»).
 - En el simulacro, candado abierto coral = alcanzable.
 - La crónica registra acciones sobre recursos, **nunca «X accedió a…»**. Esto incluye «Javier accedió a Programación»
   en la B y también **«Sara se conectó al estudio»** en el registro de la A, que tampoco es una acción sobre un recurso.
@@ -849,5 +849,11 @@ pantalla 3D), no en el 6.0, para no dejar código sin usar ni sin probar con una
   - la pantallita de la cabina dice planta y nombre;
   - sin WebGL, el póster con polígonos SVG; con movimiento reducido, imágenes fijas y sin animar.
 - **Se retira** el edificio de Three.js (`scene/building.ts`, `Building3D`).
+- **Revisión de Darío (7 dic 2026):**
+  - el edificio ocupa el centro, más grande (columnas laterales algo más estrechas y encuadre ajustado al cartel);
+  - las plantas sin acceso se atenúan pero conservan su neón;
+  - «Departamentos» va en su propia columna a la derecha de la escena;
+  - como mucho 3 burbujas por planta y luego «+N»;
+  - los caminantes miran hacia donde avanzan y recorren un circuito cerrado (`render/edificio/comprobar_paseo.py`).
 - Diferencias que quedan con la imagen: la checklist del bloque las explica una a una.
 

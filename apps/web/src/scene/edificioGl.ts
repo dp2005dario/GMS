@@ -45,10 +45,12 @@ void main() {
     float gris = dot(c, vec3(0.299, 0.587, 0.114));
     if (modo > 0.5 && modo < 1.5) {
       c = mix(c, c * uTint[i] * 1.7, 0.18) * 1.06;
-    } else if (modo < 2.5 && modo > 1.5) {
-      c = mix(c, vec3(gris), 0.62) * 0.85;
-    } else if (modo < 3.5 && modo > 2.5) {
-      c = mix(c, vec3(gris), 0.88) * 0.42;
+    } else if (modo > 1.5 && modo < 3.5) {
+      // Sin acceso: atenuada, pero con su color. El neón (lo más brillante) se apaga menos que el interior, así la
+      // planta sigue leyéndose por su borde de color. «Solo la ve» un poco más viva que «cerrada».
+      float neon = smoothstep(0.42, 0.85, max(c.r, max(c.g, c.b)));
+      float base = modo < 2.5 ? 0.5 : 0.32;
+      c = mix(c, vec3(gris), 0.18) * mix(base, base + 0.4, neon);
     } else if (modo > 3.5) {
       float pulso = 0.85 + 0.15 * sin(uTime * 3.0);
       c = mix(vec3(gris), vec3(1.0, 0.48, 0.35) * (gris * 2.0 + 0.08), 0.8) * pulso;

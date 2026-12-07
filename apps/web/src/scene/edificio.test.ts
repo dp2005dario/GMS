@@ -170,16 +170,20 @@ describe("textos y reparto", () => {
     expect(cabinText(2, "Programación")).toBe("2 · Programación");
   });
 
-  it("si hay más gente que sitios, la última burbuja es «+N»", () => {
-    const sitios: Punto[] = [
-      [0.1, 0.1],
-      [0.2, 0.1],
-      [0.3, 0.1],
-    ];
-    expect(placePeople(["a", "b"], sitios)).toEqual({ placed: [{ person: "a", at: [0.1, 0.1] }, { person: "b", at: [0.2, 0.1] }], extra: 0 });
+  it("como mucho 3 burbujas por planta; si hay más gente, la cuarta es «+N»", () => {
+    const sitios = rowSpots([400, 200], "Arte");
+    expect(sitios).toHaveLength(4);
+    expect(placePeople(["a", "b", "c"], sitios)).toEqual({ placed: ["a", "b", "c"].map((person, k) => ({ person, at: sitios[k] })), extra: 0 });
     const r = placePeople(["a", "b", "c", "d", "e"], sitios);
-    expect(r.placed).toHaveLength(2);
-    expect(r.extra).toBe(3);
+    expect(r.placed.map((p) => p.person)).toEqual(["a", "b", "c"]);
+    expect(r.extra).toBe(2);
+    expect(placePeople(["a", "b", "c", "d"], sitios).extra).toBe(1);
+    // Con menos sitios que el máximo, también deja hueco para «+N»
+    const dos: Punto[] = [
+      [0, 0],
+      [1, 0],
+    ];
+    expect(placePeople(["a", "b", "c"], dos)).toMatchObject({ extra: 2 });
   });
 });
 

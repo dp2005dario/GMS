@@ -65,6 +65,7 @@ export function StudioBuilding({
 
   return (
     <div className="shell-building">
+      <div className="shell-building-stage">
       {view === "3d" ? (
         <Suspense fallback={<div className="shell-building-canvas shell-building-loading">Levantando el edificio…</div>}>
           <BuildingScene
@@ -80,7 +81,6 @@ export function StudioBuilding({
       ) : (
         <Building2D zones={zones} states={states} byFloor={byFloor} selected={selected} onSelect={onSelect} sign={sign} />
       )}
-      <Elevator zones={zones} states={states} selected={selected} onSelect={onSelect} />
       <div className="shell-building-tools">
         {canGo3d && (
           <button className="shell-chip-button" onClick={() => setView(view === "3d" ? "2d" : "3d")} aria-pressed={view === "2d"}>
@@ -98,6 +98,9 @@ export function StudioBuilding({
           </span>
         )}
       </div>
+      </div>
+      {/* «Departamentos» en su propia columna, a la derecha de la escena (como en 09-a): no tapa el edificio */}
+      <Elevator zones={zones} states={states} selected={selected} onSelect={onSelect} />
     </div>
   );
 }

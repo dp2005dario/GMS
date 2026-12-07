@@ -846,31 +846,70 @@ def gente(col) -> None:
     for k, (clave, desde, hasta) in enumerate(PASILLOS):
         if clave not in ("programacion", "arte", "qa"):
             continue
-        caminar(elenco.poner("Walking", desde, -math.pi / 2), desde, hasta, desfase=k * PERIODO // 3)
+        # El circuito, centrado en el pasillo y con el carril de vuelta hacia la fachada (-Y)
+        centro = (desde + hasta) / 2 - Vector((0, CARRIL / 2, 0))
+        caminar(elenco.poner("Walking", centro, 0), centro, fase=(k * 0.37) % 1)
 
 
-def caminar(raiz, desde: Vector, hasta: Vector, desfase: int = 0) -> None:
-    """Ida y vuelta por el pasillo en un periodo: anda (en el sitio, la escena lo mueve) y se da la vuelta en cada
-    extremo. Mixamo mira a -Y con giro 0: hacia +X es -π/2."""
-    giro = 12  # fotogramas para darse la vuelta
-    tramo = PERIODO // 2 - giro
-    claves = [(0, desde, -math.pi / 2), (tramo, hasta, -math.pi / 2), (tramo + giro, hasta, math.pi / 2),
-              (2 * tramo + giro, desde, math.pi / 2), (PERIODO, desde, 3 * math.pi / 2)]
-    for f, p, rz in claves:  # el desfase se aplica luego, moviendo las curvas enteras
+VELOCIDAD_PASEO = 1.6  # m/s: lo que anda la animación Walking con la altura de los figurantes (comprobar_paseo.py)
+CARRIL = 1.2  # separación entre la ida y la vuelta del circuito (m)
+
+
+def circuito(centro: Vector, largo: float, radio: float, s: float):
+    """Punto y dirección en un estadio (dos rectas paralelas al eje X unidas por dos medias vueltas), a la distancia
+    `s` del inicio. Se recorre en sentido antihorario visto desde arriba: ida hacia +X por el carril de atrás (+Y),
+    vuelta hacia -X por el de delante."""
+    recta = largo
+    curva = math.pi * radio
+    total = 2 * recta + 2 * curva
+    s %= total
+    x0, x1 = centro.x - largo / 2, centro.x + largo / 2
+    if s < recta:  # ida, carril de delante (-Y), hacia +X
+        return Vector((x0 + s, centro.y - radio, centro.z)), Vector((1, 0, 0))
+    s -= recta
+    if s < curva:  # media vuelta por la derecha
+        a = -math.pi / 2 + s / radio
+        return Vector((x1 + radio * math.cos(a), centro.y + radio * math.sin(a), centro.z)), Vector((-math.sin(a), math.cos(a), 0))
+    s -= curva
+    if s < recta:  # vuelta, carril de atrás (+Y), hacia -X
+        return Vector((x1 - s, centro.y + radio, centro.z)), Vector((-1, 0, 0))
+    s -= recta
+    a = math.pi / 2 + s / radio  # media vuelta por la izquierda
+    return Vector((x0 + radio * math.cos(a), centro.y + radio * math.sin(a), centro.z)), Vector((-math.sin(a), math.cos(a), 0))
+
+
+def rumbo(d: Vector) -> float:
+    """Giro en Z para que una persona de Mixamo (que con giro 0 mira a -Y) mire hacia `d`."""
+    return math.atan2(d.x, -d.y)
+
+
+def caminar(raiz, centro: Vector, fase: float = 0.0, paso: int = 2) -> None:
+    """Recorre un circuito cerrado en un periodo exacto, mirando siempre hacia donde avanza. La animación Walking va
+    en el sitio (`personas.Elenco` le quita el avance de la cadera); el desplazamiento lo pone este recorrido, con
+    la longitud que la animación anda en un periodo (así los pies no patinan). `fase`: 0–1, dónde empieza."""
+    total = VELOCIDAD_PASEO * PERIODO / FPS  # metros que anda en un periodo
+    radio = CARRIL / 2
+    largo = (total - 2 * math.pi * radio) / 2
+    giro_anterior = None
+    for f in range(0, PERIODO + 1, paso):
+        p, d = circuito(centro, largo, radio, (fase + f / PERIODO) * total)
+        g = rumbo(d)
+        if giro_anterior is not None:  # sin saltos de 2π entre claves
+            while g - giro_anterior > math.pi:
+                g -= 2 * math.pi
+            while g - giro_anterior < -math.pi:
+                g += 2 * math.pi
+        giro_anterior = g
         raiz.location = p
-        raiz.rotation_euler = (0, 0, rz)
+        raiz.rotation_euler = (0, 0, g)
         raiz.keyframe_insert("location", frame=1 + f)
         raiz.keyframe_insert("rotation_euler", index=2, frame=1 + f)
     for c in bk._curvas(raiz.animation_data):
         for k in c.keyframe_points:
             k.interpolation = "LINEAR"
-            k.co.x += desfase
+        m = c.modifiers.new("CYCLES")
         if c.data_path == "rotation_euler":
-            # Cada ciclo da una vuelta completa (de -π/2 a 3π/2): se repite sumando esa vuelta
-            m = c.modifiers.new("CYCLES")
-            m.mode_before = m.mode_after = "REPEAT_OFFSET"
-        else:
-            c.modifiers.new("CYCLES")
+            m.mode_before = m.mode_after = "REPEAT_OFFSET"  # cada vuelta suma 2π: sigue girando sin volver atrás
 
 
 def construir(rapido: bool = False):

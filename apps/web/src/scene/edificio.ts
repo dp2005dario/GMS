@@ -142,13 +142,14 @@ export function buildingRect(a: Anclas): [number, number, number, number] {
   ];
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
-  // Por arriba, el cartel y las antenas: un poco más de aire
-  return [Math.min(...xs), Math.min(...ys) - 0.09, Math.max(...xs), Math.max(...ys)];
+  // El ancla del cartel es el hueco del nombre: «GMS» y el marco quedan unos 0,065 más arriba (las antenas pueden
+  // salirse, como en la imagen asentada). A los lados, el marco de neón del hueco del ascensor.
+  return [Math.min(...xs) - 0.012, Math.min(...ys) - 0.075, Math.max(...xs) + 0.012, Math.max(...ys) + 0.01];
 }
 
 /** Plano general: el edificio entero en el contenedor. */
 export function viewGeneral(a: Anclas, cw: number, ch: number): View {
-  return viewFor(buildingRect(a), cw, ch, 0.97, 0.3);
+  return viewFor(buildingRect(a), cw, ch, 0.99, 0.3);
 }
 
 /** Punto del render → px del contenedor, con la vista. */
@@ -171,7 +172,7 @@ export function easeInOut(t: number): number {
 
 /**
  * Cómo se pinta cada planta encima del vídeo (shader). modo: 0 tal cual · 1 la abre (su color, un poco más viva) ·
- * 2 solo la ve (gris) · 3 cerrada (gris oscuro) · 4 alcanzable en el simulacro (coral). `luz`: 1 = elegida (se
+ * 2 solo la ve (atenuada, con su color) · 3 cerrada (más atenuada, con su neón) · 4 alcanzable en el simulacro (coral). `luz`: 1 = elegida (se
  * ilumina), 0,55 = otra planta con una elegida (se apaga un poco), 0,85 = normal.
  */
 export function floorPaint(state: FloorState | null | undefined, selected: string | null, key: string) {
@@ -191,10 +192,14 @@ export function signFontSize(nombre: string, ancho = 640, alto = 90): number {
   return Math.round(Math.max(18, Math.min(alto * 0.72, porLetra)));
 }
 
-/** Reparte las personas de una planta en sus sitios; las que no caben, en «+N». */
-export function placePeople<T>(people: T[], spots: Punto[]): { placed: { person: T; at: Punto }[]; extra: number } {
-  const max = people.length > spots.length ? spots.length - 1 : spots.length;
-  const placed = people.slice(0, Math.max(0, max)).map((person, k) => ({ person, at: spots[k] }));
+/** Máximo de burbujas por planta; si hay más gente, la siguiente es «+N». */
+export const MAX_BUBBLES = 3;
+
+/** Reparte las personas de una planta en sus sitios: como mucho `max` burbujas y, si sobran, «+N» en el siguiente. */
+export function placePeople<T>(people: T[], spots: Punto[], max = MAX_BUBBLES): { placed: { person: T; at: Punto }[]; extra: number } {
+  const caben = Math.min(max, spots.length);
+  const cuantas = people.length <= caben ? people.length : Math.min(max, spots.length - 1);
+  const placed = people.slice(0, Math.max(0, cuantas)).map((person, k) => ({ person, at: spots[k] }));
   return { placed, extra: people.length - placed.length };
 }
 

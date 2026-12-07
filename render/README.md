@@ -57,6 +57,14 @@ con un fundido de NLA.
 - `use_persistent_data` con varias pasadas de capas agotó la memoria de la GPU: en `capas.py` va apagado salvo en el
   vídeo y los primeros planos.
 
-## Estado (6 dic 2026)
+- **Caminantes de espaldas** (7 dic 2026): un personaje de Mixamo con giro 0 mira a **-Y**; para mirar hacia una
+  dirección `d` el giro es `atan2(d.x, -d.y)` (hacia +X es **+π/2**, no -π/2). Walking no viene «In Place»: se le
+  quita el avance de la cadera (`personas.Elenco`) y el recorrido lo pone la escena, un circuito cerrado (estadio)
+  que se completa justo en un periodo, a la velocidad de la animación (1,6 m/s) para que los pies no patinen.
+  Antes de renderizar: `blender -b --factory-startup -P render/edificio/comprobar_paseo.py` (mirada, saltos,
+  pies que resbalan y choques con los muebles, fotograma a fotograma y al cerrar el bucle).
+- Sin un render antes, la matriz de la cámara no está evaluada: `view_layer.update()` antes de proyectar anclas.
+
+## Estado (7 dic 2026)
 - `edificio/`: escena, gente, capas y publicación hechos. Pendiente del «ASENTADO» de Darío (pantalla 9).
 - Siguientes escenas con esta técnica: fondo del museo (7) y portada (10).

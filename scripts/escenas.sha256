@@ -1,13 +1,13 @@
 # sha256 y ruta de los vídeos del edificio (Release escenas-v1). Lo escribe render/edificio/publicar.sh
-597c3a5e1958ddb6431a1c83adda45874503ddbf5060ea55894f3640928f481b  apps/web/public/escenas/edificio/edificio.webm
-8a033c1af7057d9ed60ef63269f1a668cebf616ab1785f4fd63829d20d60045f  apps/web/public/escenas/edificio/plano-0.webm
-31c760b3abf811eeb7d83bdd88e4e1bafaa039e7c95a86b4bc4c0809b2cb3ae0  apps/web/public/escenas/edificio/plano-1.webm
-d1c3e81d766df12616f8efbbaa8eb2a8ad048870b268d5fd374fb417b7a5cf8e  apps/web/public/escenas/edificio/plano-2.webm
-72b078e8c3eba192c0ab182b45b43fc5ea894b41c888c2c05c3b861411a740e6  apps/web/public/escenas/edificio/plano-3.webm
-d158c66536c71f1e0370c9412d030fbd24a593e5f38358c7680c673b859a27d8  apps/web/public/escenas/edificio/plano-4.webm
-0783000f045c333a5a5fc980acc93348ffd39a08536deee7ed090a931c0c2f72  apps/web/public/escenas/edificio/edificio.mp4
-859968bf823745b1205783edb261d516f0d92d44ca5ca5397cff225eba8235c8  apps/web/public/escenas/edificio/plano-0.mp4
-11baf19c494cb962917ab0648450ce25bfd8b5e937fc27596c7ddb7e4c1844c3  apps/web/public/escenas/edificio/plano-1.mp4
-a57395a6a7f2859ea7c705984e3e98d327d97273ed044c7c8cc2afcdca3ce479  apps/web/public/escenas/edificio/plano-2.mp4
-7f43b2408ff542b6b4664eb0becb3161554ca6cd49d4c8ce831ab8e0b2a7bcc1  apps/web/public/escenas/edificio/plano-3.mp4
-2cd4b12da47127379fd29fe662c7a6b8cf9cc3ae7efb4d1aec9adb7ae9b82592  apps/web/public/escenas/edificio/plano-4.mp4
+b72f802b36899d8afcf55a7bab7ad30d412284158eaaa9f31d70fcddabe10837  apps/web/public/escenas/edificio/edificio.webm
+0f96e73e843d9b41b3870c8586a407a9e9f16a235639344960ac103bdf720f14  apps/web/public/escenas/edificio/plano-0.webm
+75ede26660e1060a303439a1e21ca212bae7dc0fac659875234fa127e3548f56  apps/web/public/escenas/edificio/plano-1.webm
+cf67d4a4ccb99f3e0a299fc4d196988ec3b605ded0f47a570479f97319ce64e9  apps/web/public/escenas/edificio/plano-2.webm
+ea9437dcf5fb5261ba2301c5efe8b9e998c09df8f7aacf0868598b7b5589d4b3  apps/web/public/escenas/edificio/plano-3.webm
+017adc87bce91fedc36ea7c519b0112316aa7e7f22484843aef1c5ee5dd1abbc  apps/web/public/escenas/edificio/plano-4.webm
+4bdbd3724752c3eb10e7fb2950b7f0a5ae834f4afc024c5c5225eabca21afeae  apps/web/public/escenas/edificio/edificio.mp4
+47f56004730810a1cacf2e210d1cc09c873292d308d75316057576311d05bc1b  apps/web/public/escenas/edificio/plano-0.mp4
+0f00d4021f8c08d65c994f70bd48124c89511382a3e038f221de365e5b9fb5de  apps/web/public/escenas/edificio/plano-1.mp4
+e897bcaf8d04701ca8e7cb9eed403d3f4c2c9bbd90c4266dfd4a4f97bec34f3c  apps/web/public/escenas/edificio/plano-2.mp4
+c1955a4b29a381e73cd469f01f32fa68f771bbdb8569a358fd89de8d221cc044  apps/web/public/escenas/edificio/plano-3.mp4
+cad7bdf6a7f42237861df52534fba33fbdda1f36b003a5d1e40a4d7dde55b2a3  apps/web/public/escenas/edificio/plano-4.mp4
